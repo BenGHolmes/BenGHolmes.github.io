@@ -1,0 +1,26 @@
+---
+import { Image } from "astro:assets";
+import Base from "../layouts/Base.astro";
+import photo from "../assets/ben.jpg";
+---
+
+<Base>
+  <h1 class="name">
+    <span class="first">Ben</span> Holmes
+  </h1>
+
+  <section class="intro">
+    <!-- Astro resizes and compresses this at build time. -->
+    <Image src={photo} alt="Ben Holmes on a ferry deck" width={360} height={360} />
+    <div>
+      <p>
+        I'm Ben. I like software, math, and physics. Also skiing and climbing. Currently figuring out what's
+        next.
+      </p>
+      <p>
+        This website is a collection of <a href="/projects/">projects</a> that I'm working on. You can also
+        see what I've worked on by looking at my <a href="/resume/">resume</a>.
+      </p>
+    </div>
+  </section>
+</Base>

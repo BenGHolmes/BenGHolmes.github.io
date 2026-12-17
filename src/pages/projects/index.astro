@@ -1,0 +1,31 @@
+---
+import { getCollection } from "astro:content";
+import Base from "../../layouts/Base.astro";
+
+// Every Markdown file in src/content/projects/, newest first.
+const projects = (await getCollection("projects")).sort(
+  (a, b) => b.data.sortDate.valueOf() - a.data.sortDate.valueOf(),
+);
+---
+
+<Base title="Projects">
+  <h1 class="page-title">Projects</h1>
+
+  <div class="cards">
+    {projects.map((project) => (
+      <a class="card" href={`/projects/${project.id}/`}>
+        <div class="card-meta">
+          <span>{project.data.dates}</span>
+          {project.data.status === "in progress" && <span class="badge">In progress</span>}
+        </div>
+        <h2>{project.data.title}</h2>
+        <p>{project.data.summary}</p>
+        <ul class="tags">
+          {project.data.tags.map((tag) => (
+            <li>{tag}</li>
+          ))}
+        </ul>
+      </a>
+    ))}
+  </div>
+</Base>

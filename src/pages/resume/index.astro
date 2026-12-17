@@ -1,0 +1,288 @@
+---
+import Base from "../../layouts/Base.astro";
+---
+
+<Base title="Resume">
+  <header class="resume-header">
+    <h1 class="name">
+      <a href="/">
+        <span class="first">Ben</span> Holmes
+      </a>
+    </h1>
+    <div class="contact">
+      <a class="download" href="/resume/Ben_Holmes_Resume.pdf" download>
+        Download PDF
+      </a>
+      <br />
+      <a href="mailto:7benholmes@gmail.com">7benholmes@gmail.com</a>
+      <br />
+      <a href="https://github.com/BenGHolmes">github.com/BenGHolmes</a>
+    </div>
+  </header>
+
+  <div class="resume">
+    <h2>Experience</h2>
+
+    <div class="entry">
+      <div class="date">
+        May 2025 —<br />
+        Sep 2026
+      </div>
+      <div>
+        <p>
+          <span class="title">Software Engineer II</span>, <span class="org">Circle Internet Financial</span>
+        </p>
+        <ul>
+          <li>
+            Owned redesign of a critical Java/Spring Boot service controlling USDC minting after rapid feature
+            growth led to multiple incidents in one month; rebuild ran incident-free through my final 6 months
+          </li>
+          <li>
+            Ensured exactly-once transaction safety across a multi-instance deployment (leader election,
+            on-chain nonce reconciliation) in a separate, independently tested pre-broadcast service
+          </li>
+          <li>
+            Led communication with Treasury through the redesign, explaining root causes and design decisions
+          </li>
+          <li>
+            Built a retry worker that automatically re-broadcast dropped transactions, replacing manual
+            investigation and re-broadcasting by TechOps
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="entry">
+      <div class="date">
+        Apr 2024 —<br />
+        May 2025
+      </div>
+      <div>
+        <p>
+          <span class="title">Performance Engineer</span>, <span class="org">Apple</span>
+        </p>
+        <ul>
+          <li>
+            Built Airflow pipelines that processed CPU, memory and cost data across Apple Pay's compute
+            instances to identify over-provisioned services and recommend right-sized configurations
+          </li>
+          <li>
+            Cut page load time for an internal test-analytics tool from 20+ seconds to a few seconds by
+            profiling and optimizing database queries and parallelizing data fetches across test runs
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="entry">
+      <div class="date">
+        May 2022 —<br />
+        Apr 2024
+      </div>
+      <div>
+        <p>
+          <span class="title">Software Engineer</span>, <span class="org">Circle Internet Financial</span>
+        </p>
+        <ul>
+          <li>
+            One of two primary engineers on a new customer-facing smart contract platform; partnered with
+            product and design to define its scope, then designed and built much of the backend
+          </li>
+          <li>
+            Built on-chain transaction history for customer contracts (web3 event subscriptions, transaction
+            decoding) and proxy contract support, allowing interaction with both a proxy and its
+            implementation
+          </li>
+          <li>
+            Helped migrate a bank-to-blockchain transfer service from a legacy monolith into one of the
+            company's first Spring Boot microservices; led the team's first load-testing effort using k6
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="entry">
+      <div class="date">
+        Jan 2020 —<br />
+        May 2022
+      </div>
+      <div>
+        <p>
+          <span class="title">R&amp;D Engineer (Extended Internship)</span>,{" "}
+          <span class="org">Specialized</span>
+        </p>
+        <ul>
+          <li>
+            Designed and built a digital bike pump with 0.1 psi resolution end to end: low-power PCB around a
+            Feather M0, interrupt-driven sleep/wake firmware written in C++, and a 3D-printed housing
+          </li>
+          <li>
+            Validated modeled battery life with hardware-in-the-loop testing, using a second microcontroller
+            to spoof pressure readings and simulate repeated pump-and-sleep cycles until battery depletion
+          </li>
+          <li>
+            Wrote a generic MATLAB suspension kinematics solver that replaced per-bike solvers and cut
+            simulation time from over 20s to under 1s; became the basis for all R&amp;D suspension analysis
+          </li>
+          <li>
+            Implemented an updated physics model for Specialized's e-bike range calculator as a Go/AWS Lambda
+            API and validated it against 200,000 real-world rides, reducing previous estimation errors
+          </li>
+          <li>
+            Built a Go/AWS Lambda auth service with Microsoft SSO and MFA so MATLAB tools could securely
+            access internal APIs without OAuth callbacks; parsed JWTs to enforce per-user permissions
+          </li>
+          <li>
+            Built a permission-management UI and MATLAB client library handling expired sessions and denied
+            permissions; onboarded the product catalog and other internal APIs onto the service
+          </li>
+          <li>
+            Designed a MongoDB-backed product catalog and API for bike components, adding automated validation
+            reports that reduced data errors in a customer-facing suspension setup calculator
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="entry">
+      <div class="date">
+        May 2019 —<br />
+        Aug 2019
+      </div>
+      <div>
+        <p>
+          <span class="title">Quantitative Analyst Intern</span>,{" "}
+          <span class="org">Castleton Commodities</span>
+        </p>
+        <ul>
+          <li>
+            Used Python and Dask to explore a 100+ GB geospatial dataset to understand weather's effect on
+            natural gas production; presented findings to the data science and trading teams
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <h2>Projects</h2>
+
+    <div class="entry">
+      <div class="date">2024</div>
+      <div>
+        <p>
+          <span class="title">Compass: Handheld CNC Router</span>,
+          <a class="org" href="https://www.compassrouter.com/">
+            compassrouter.com
+          </a>
+        </p>
+        <ul>
+          <li>
+            Contributed C++ firmware to a handheld CNC router that tracks its position with optical-flow
+            sensors and steers a gantry in real time to keep the bit on path; live demo at Open Sauce 2024
+          </li>
+          <li>Wrote multi-path cutting logic, enabling more complex designs requiring multiple passes</li>
+          <li>
+            Rewrote startup and homing as an explicit state machine, and made stepper moves non-blocking so
+            sensing and path correction could continue while the Z-axis moved
+          </li>
+          <li>
+            Wrote a Python notebook that animated logged position against the target path, which was key to
+            debugging multi-path; also added a user interface with encoder and LCD screen over SPI
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="entry">
+      <div class="date">2021 — 2022</div>
+      <div>
+        <p>
+          <span class="title">Lunar Calibration of the CHIME Radio Telescope</span>,
+          <span class="org">UBC Capstone Project</span>
+        </p>
+        <p>Measured the beam shape (angular response) of a stationary radio telescope using the Moon</p>
+        <ul>
+          <li>
+            Built a Python pipeline on Compute Canada's Cedar HPC cluster that reduced 430 TB of daily sky
+            maps to a 21 MB dataset of the Moon's brightness; benchmarked read batch sizes to cut projected
+            run time from 17 hours to about 6
+          </li>
+          <li>
+            Implemented a researcher's pixel-correction method, correcting 300,000+ measurements for the
+            Moon's size and offset from the nearest map pixel; improved agreement with the existing
+            calibration
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="entry">
+      <div class="date">2021</div>
+      <div>
+        <p>
+          <span class="title">WikiGame Bot</span>,
+          <a class="org" href="https://github.com/BenGHolmes/WikiGameBot">
+            github.com/BenGHolmes/WikiGameBot
+          </a>
+        </p>
+        <ul>
+          <li>
+            Built a bot for The Wiki Game (racing between Wikipedia pages using only links) that scored over
+            10x the top human player by finding dozens of paths per second
+          </li>
+          <li>
+            Parsed a full Wikipedia link dump into a directed graph; wrote a concurrent Go pipeline where one
+            worker computed shortest paths while another interacted with the site to follow them
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="entry">
+      <div class="date">2018</div>
+      <div>
+        <p>
+          <span class="title">Autonomous Rescue Robot</span>, <span class="org">ENPH 253 Course Project</span>
+        </p>
+        <ul>
+          <li>
+            Deployed a fine-tuned YOLOv2 detector on a Raspberry Pi to steer toward targets; sent the steering
+            offset to an STM32 motor controller via a resistor-network DAC on one ADC pin
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <h2>Education</h2>
+
+    <div class="entry">
+      <div class="date">May 2022</div>
+      <div>
+        <p>
+          <span class="title">Bachelor of Applied Science, Engineering Physics</span>,
+          <span class="org">University of British Columbia</span>
+        </p>
+      </div>
+    </div>
+
+    <h2>Skills</h2>
+
+    <div class="entry skills">
+      <div></div>
+      <div>
+        <p>
+          <b>Languages:</b> Go, Java, Python (NumPy, pandas, Dask), C/C++, SQL; familiar with Rust
+        </p>
+        <p>
+          <b>Embedded &amp; hardware:</b> PCB design (KiCad, Eagle), PTC Creo, 3D printing, oscilloscope
+        </p>
+        <p>
+          <b>Infrastructure &amp; tools:</b> Spring Boot, PostgreSQL, MongoDB, AWS, HPC, Airflow, k6, Git,
+          Jira, Claude Code
+        </p>
+        <p>
+          <b>Domains:</b> authentication &amp; authorization, payments, concurrency, distributed systems
+        </p>
+      </div>
+    </div>
+  </div>
+</Base>

@@ -1,0 +1,38 @@
+---
+// One page per project. The [id] in the file name means Astro builds this page once for each
+// entry returned by getStaticPaths, at /projects/<file name without .md>/.
+import { getCollection, render } from "astro:content";
+import Base from "../../layouts/Base.astro";
+
+export async function getStaticPaths() {
+  const projects = await getCollection("projects");
+  return projects.map((project) => ({ params: { id: project.id }, props: { project } }));
+}
+
+const { project } = Astro.props;
+const { Content } = await render(project);
+---
+
+<Base title={project.data.title}>
+  <a class="back" href="/projects/">
+    ← All projects
+  </a>
+
+  <article class="project">
+    <h1 class="page-title">{project.data.title}</h1>
+    <div class="card-meta">
+      <span>{project.data.dates}</span>
+      {project.data.status === "in progress" && <span class="badge">In progress</span>}
+      {project.data.repo && <a href={project.data.repo}>Code on GitHub</a>}
+    </div>
+    <ul class="tags">
+      {project.data.tags.map((tag) => (
+        <li>{tag}</li>
+      ))}
+    </ul>
+
+    <div class="prose">
+      <Content />
+    </div>
+  </article>
+</Base>

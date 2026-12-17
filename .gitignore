@@ -1,3 +1,8 @@
 *.xml
 *.iml
 .DS_Store
+
+# Astro / Node
+node_modules/
+dist/
+.astro/
