@@ -41,9 +41,8 @@ checked against JSON fixtures exported from the Python package.
 
 - Resume and write-ups are Markdown/MDX pages.
 - The widget is an Astro "island": interactive only on the solver write-up page.
-- Deploy: GitHub Actions builds Astro and publishes to Pages. **Requires the owner to switch the
-  repo's Pages source to "GitHub Actions"** in Settings → Pages (currently serves the `master`
-  branch root).
+- Deploy: GitHub Actions builds Astro and publishes to Pages. Pages source is set to
+  "GitHub Actions" (switched 2026-12-17).
 
 ### Widget stack
 
@@ -195,8 +194,7 @@ repo) and W (web, here) can run in parallel where dependencies allow.
 
 ## Status
 
-- [ ] M0 Site skeleton and deploy (Astro site builds locally with home, projects placeholder and
-  resume pages; deploy workflow written. Remaining: push, and switch Pages source to Actions.)
+- [x] M0 Site skeleton and deploy (live 2026-12-17)
 - [ ] K1 Export fixtures
 - [ ] W1 TS solver core
 - [ ] W2 Widget v1
@@ -237,3 +235,5 @@ Append one line per decision: date, decision, reason.
   summary, status, tags, optional repo). `/projects/` lists them as cards, newest first;
   `src/pages/projects/[id].astro` renders each write-up. The kinematics page has no repo link
   because the repo is private. It will need to become `.mdx` at W2 to embed the widget.
+- 2026-12-17: Deploy workflow uses withastro/action@v6 (Node 24). v3 defaulted to Node 20, which
+  Astro 7 rejects. Pages source switched to GitHub Actions via `gh api`. Site is live.
