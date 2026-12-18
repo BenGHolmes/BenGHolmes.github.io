@@ -26,4 +26,19 @@ kinematics widget.
 ## Conventions
 
 - Ask before committing or pushing; the commit workflow for this repo hasn't been settled yet.
+- Bike widget work lives on the `bike-sim` branch. `master` auto-deploys to the live site, so don't
+  merge or push to it without asking.
 - The git history is ~480 MB of old assets. Don't rewrite history without asking.
+
+## Environment notes (Windows)
+
+- `node`/`npm` aren't on Git Bash's PATH. In bash, prefix `PATH="$PATH:/c/Program Files/nodejs"`;
+  in PowerShell, refresh it first:
+  `$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")`.
+  Node 26 runs `.ts` files directly (e.g. `node scripts/smooth-outlines.ts ...`).
+- The owner usually has `npm run dev` running on port 4321 already; check before starting another.
+- Visual checks: headless Edge can screenshot a page, e.g.
+  `msedge --headless=new --window-size=900,700 --screenshot=<file.png> http://localhost:4321/projects/kinematics/`
+  (`msedge` is in `C:\Program Files (x86)\Microsoft\Edge\Application`).
+- `PLAN.md` uses CRLF line endings; scripted edits must keep them.
+- The bike lab is at http://localhost:4321/dev/bike-lab/ (dev server only; never built).

@@ -73,14 +73,15 @@ starting geometry is **top-out** (shock fully extended).
 ```json
 {
   "name": "propain_tyee",
-  "points": [{"name": "rear_axle", "x": -445, "y": 15.1, "fixed": false}],
-  "groups": [{"name": "rear_triangle", "points": ["rear_axle", "low_rock_arm", "high_rock_arm"]}],
+  "points": [{"name": "rear_axle", "x": -443.1, "y": 40.8, "fixed": false}],
+  "groups": [{"name": "rear_triangle", "points": ["horst_pivot", "seatstay_pivot", "rear_axle"]}],
   "shock": {"name": "shock", "points": ["shock_top", "shock_bot"], "stroke": 55}
 }
 ```
 
 Fixtures add the expected solver output: shock travel per step and every point's x/y per step.
-Fields for the fork, wheel size, centre of mass, drivetrain and brake mount get added in K3.
+Fork and wheel sizes are in `geometry` already; centre of mass, chainring/cog sizes and brake mount
+get added in K3.
 
 **Update (W0):** the bike JSON files in `src/lib/kinematics/bikes/` are now the source of truth for
 bike definitions; the Python package will be changed to load them. Types and a build-time name
@@ -91,8 +92,8 @@ check are in `src/lib/kinematics/bike.ts`. Each file has three layers:
   actual seat angle, seat tube length, fork axle-to-crown/offset/travel, wheel bead diameters and
   tyre widths). Frame space is oriented as in the chart.
 - `appearance`: drawing only. Extra cosmetic points (each carried by one rigid body: `frame` or a
-  group), shapes per body (`tube` between two points or rounded `plate` around several; a group
-  left out is drawn as a plate around its points), shock, drivetrain, rider fit, rotor sizes.
+  group), `outlines` per body (control points, see W0b), fallback `bodies` shapes for bikes
+  without outlines, shock sizes, rider fit, rotor sizes. No drivetrain (dropped, see Decisions).
 
 The drawing is built from parameters by `src/lib/kinematics/drawing.ts` (pure TS, no DOM) and
 rendered by `src/components/suspension/BikeView.svelte`. Shapes can use the derived points `bb`,
@@ -109,7 +110,7 @@ Photos stay local and are never committed.
 
 **Update (W0b):** `appearance.outlines` holds traced SVG paths per body (frame or group, mm, y up,
 fill-rule evenodd). A body with an outline is drawn from it; `bodies` shapes remain as a fallback
-for bikes without a tracing. The shock, fork, cockpit, seatpost, wheels and drivetrain stay
+for bikes without a tracing. The shock, fork, cockpit, seatpost and wheels stay
 parametric: the fork and cockpit hang off the chart's head tube (reach, stack, head angle), the
 seatpost off `rider.seatpost_axis` (two frame marker points).
 
@@ -174,8 +175,8 @@ repo) and W (web, here) can run in parallel where dependencies allow.
 ### W0: Bike graphics at top-out (no dependencies)
 
 - Bike JSON format with geometry and appearance layers; parametric SVG drawing of the frame, links,
-  shock, fork, wheels, cockpit, saddle and drivetrain (chain wrapped around ring, cog and
-  derailleur pulleys), themed for light and dark mode.
+  shock, fork, wheels, cockpit and saddle, themed for light and dark mode. (A drivetrain was drawn
+  too, then dropped.)
 - **Done when:** the kinematics write-up shows a nice static drawing of the Tyee at top-out.
 - Later, separately: animate it (needs W1), add the other bikes, build the bike lab page.
 
@@ -252,10 +253,9 @@ repo) and W (web, here) can run in parallel where dependencies allow.
 ## Status
 
 - [x] M0 Site skeleton and deploy (live 2026-12-17)
-- [x] W0 Bike graphics at top-out (Tyee only, 2026-12-17; not yet committed). Joint and fork
-  fixes done; Tyee linkage checked against a photo (see Open questions).
-- [x] W0b Bike lab v1 (2026-12-17; first draft, not yet committed). Tyee traced by the owner and
-  now drawn from the tracing.
+- [x] W0 Bike graphics at top-out (Tyee only, 2026-12-17).
+- [x] W0b Bike lab v1 (2026-12-17). Tyee traced by the owner, smoothed, and drawn from that.
+  Committed and pushed on `bike-sim` (6b16e08).
 - [ ] W0c Parts library
 - [ ] K1 Export fixtures
 - [ ] W1 TS solver core
@@ -267,6 +267,28 @@ repo) and W (web, here) can run in parallel where dependencies allow.
 - [ ] W5 Edit mode
 - [ ] W6 Optimizer
 - [ ] W7 Write-up
+
+## Next up: getting the model moving (K1, then W1)
+
+Notes for the next session, as of 2026-12-17:
+
+- **The bike JSON here is the source of truth** (`src/lib/kinematics/bikes/propain_tyee.json`). The
+  Python `kinematics/src/kinematics/bike.py` still defines the Tyee in code with the **old** points
+  and names (`low_rock_arm`, `low_rock_frame`, `high_rock_arm`). K1 should make Python load the
+  JSON for the Tyee (rather than copy numbers), then export fixtures from it. The Specialized Enduro
+  and Santa Cruz Hightower exist only in Python so far; they have no JSON or drawing yet.
+- Current Tyee linkage: pivots `horst_pivot`, `shock_bot`, `main_pivot` (fixed),
+  `high_rock_frame` (fixed), `seatstay_pivot`, `shock_top`, `rear_axle`; groups
+  `rear_triangle` [horst_pivot, seatstay_pivot, rear_axle], `high_rocker` [high_rock_frame,
+  seatstay_pivot, shock_top], `low_rocker` [horst_pivot, shock_bot, main_pivot]; shock
+  [shock_bot, shock_top], eye-to-eye ~204 mm, stroke 55 (unconfirmed, see below).
+- The kinematics repo had **uncommitted changes** at the end of this session (`pyproject.toml`,
+  `kinematics_solver.py`, `plotting.py`, plus untracked `benchmarks/`, `scripts/animate_tyee.py`,
+  `src/kinematics/example.py`). Ask the owner before touching or committing them.
+- `drawing.ts` draws from top-out positions. To animate, pass solved point positions and move each
+  outline and extra point with its body (a rigid transform from the body's top-out pivots to its
+  solved pivots). `groundGeometry()` and the pitch code show how the bike is levelled.
+- The owner cares about the physics and the optimizer; keep drawing work minimal.
 
 ## Open questions
 
