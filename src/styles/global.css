@@ -9,6 +9,18 @@
   --link: #1a4fa3;
   --border: #e5e5e5;
   --font: "Latin Modern Sans", "CMU Sans Serif", "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+  /* Bike drawing (src/components/suspension/BikeView.svelte). */
+  --bike-frame: #dfe2e8;
+  --bike-part: #eceef2;
+  --bike-line: #5d6473;
+  --bike-line-soft: #b9bec8;
+  --bike-tyre: #e6e8ec;
+  --bike-link: #d6e2f7;
+  --bike-accent: #1a4fa3;
+  --bike-shock: #3b3f47;
+  --bike-shock-line: #1e2025;
+  --bike-chain: #4a505c;
 }
 
 :root[data-theme="dark"] {
@@ -18,6 +30,17 @@
   --link: #7fb0ff;
   --border: #2c2f35;
   color-scheme: dark;
+
+  --bike-frame: #383d46;
+  --bike-part: #262a31;
+  --bike-line: #9ba2af;
+  --bike-line-soft: #3c414a;
+  --bike-tyre: #22252b;
+  --bike-link: #25324a;
+  --bike-accent: #7fb0ff;
+  --bike-shock: #15171b;
+  --bike-shock-line: #7d8491;
+  --bike-chain: #a9afba;
 }
 
 * {

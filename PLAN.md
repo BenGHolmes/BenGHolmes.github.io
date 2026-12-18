@@ -82,6 +82,28 @@ starting geometry is **top-out** (shock fully extended).
 Fixtures add the expected solver output: shock travel per step and every point's x/y per step.
 Fields for the fork, wheel size, centre of mass, drivetrain and brake mount get added in K3.
 
+**Update (W0):** the bike JSON files in `src/lib/kinematics/bikes/` are now the source of truth for
+bike definitions; the Python package will be changed to load them. Types and a build-time name
+check are in `src/lib/kinematics/bike.ts`. Each file has three layers:
+
+- Linkage: `points`, `groups`, `shock` (as above). The BB is at (0, 0) for every bike.
+- `geometry`: facts from the manufacturer's chart (reach, stack, head angle, head tube length,
+  actual seat angle, seat tube length, fork axle-to-crown/offset/travel, wheel bead diameters and
+  tyre widths). Frame space is oriented as in the chart.
+- `appearance`: drawing only. Extra cosmetic points (each carried by one rigid body: `frame` or a
+  group), shapes per body (`tube` between two points or rounded `plate` around several; a group
+  left out is drawn as a plate around its points), shock, drivetrain, rider fit, rotor sizes.
+
+The drawing is built from parameters by `src/lib/kinematics/drawing.ts` (pure TS, no DOM) and
+rendered by `src/components/suspension/BikeView.svelte`. Shapes can use the derived points `bb`,
+`head_tube_top`, `head_tube_bottom`, `seat_tube_top` and `front_axle`. The frame is pitched so both
+tyres touch the ground (matters for mixed wheels).
+
+**Adding a bike (planned workflow):** the owner supplies the geometry chart and a side-on photo.
+Claude fills in `geometry` from the chart and estimates pivots from the photo. A dev-only "bike
+lab" page (not built yet) overlays the drawing on the photo so pivots can be dragged into place
+and exported. Photos stay local and are never committed.
+
 ## Key technical decisions (from design discussion, 2026-12-17)
 
 - **Solver.** Newton-Raphson on member-distance constraints, stepping through travel with each step
@@ -140,6 +162,31 @@ repo) and W (web, here) can run in parallel where dependencies allow.
 - **Done when:** the site is live at bengholmes.github.io and adding a write-up means adding one
   Markdown file.
 
+### W0: Bike graphics at top-out (no dependencies)
+
+- Bike JSON format with geometry and appearance layers; parametric SVG drawing of the frame, links,
+  shock, fork, wheels, cockpit, saddle and drivetrain (chain wrapped around ring, cog and
+  derailleur pulleys), themed for light and dark mode.
+- **Done when:** the kinematics write-up shows a nice static drawing of the Tyee at top-out.
+- Later, separately: animate it (needs W1), add the other bikes, build the bike lab page.
+
+### W0b: Bike lab v1 (depends on W0)
+
+- Dev-only page (not linked from the site, not deployed): load a bike JSON and a local side-on
+  photo, align the photo by clicking the BB and rear axle, then drag linkage points and frame
+  shape points over it, with the drawing updating live. Export the edited JSON.
+- Photos stay local and are never committed.
+- The drag code is reused for W5 Edit mode.
+- **Done when:** the Tyee's points and frame shapes can be corrected against the Propain photo and
+  saved back to `propain_tyee.json`.
+
+### W0c: Parts library (depends on W0; proposed 2026-12-17, not yet started)
+
+- Hand-drawn SVG parts (shock with reservoir, saddle and dropper, cranks, derailleur, fork lowers),
+  1 unit = 1 mm, with named anchor markers that the renderer fits to the bike's points. Parts that
+  change length come in sliding pieces. The owner refines Claude's drafts in Inkscape.
+- One part per session, reviewed on a dev-only parts gallery page.
+
 ### K1: Export fixtures from Python (kinematics repo)
 
 - Script in `kinematics/scripts/` that writes each preset bike and its solver output to JSON in the
@@ -195,6 +242,10 @@ repo) and W (web, here) can run in parallel where dependencies allow.
 ## Status
 
 - [x] M0 Site skeleton and deploy (live 2026-12-17)
+- [x] W0 Bike graphics at top-out (Tyee only, 2026-12-17; not yet committed). Joint and fork
+  fixes done; Tyee linkage checked against a photo (see Open questions).
+- [ ] W0b Bike lab v1
+- [ ] W0c Parts library
 - [ ] K1 Export fixtures
 - [ ] W1 TS solver core
 - [ ] W2 Widget v1
@@ -212,6 +263,32 @@ repo) and W (web, here) can run in parallel where dependencies allow.
   github.io.
 - uPlot vs Chart.js (decide at W2).
 - AS/AR definitions and preset parameters (owner, at K3).
+- Tyee geometry is the 2023 Tyee 170 size L **29er** chart (mtb-news geometrics); no reliable
+  mixed-wheel chart was found online (Propain's site blocks automated fetches). Mixed wheels are
+  modelled by fitting a 27.5" rear wheel and pitching the frame. Owner to confirm or supply the
+  official mixed chart. Check: the derived wheelbase (1264 mm) matches the chart exactly.
+- **Tyee re-measured from a photo (2026-12-17, resolved).** The old points (from another agent and
+  an online tool) were rough; the owner asked for the photo to be used instead. All linkage points
+  and the frame shape points in `propain_tyee.json` now come from Propain's Tyee 6 AL frameset
+  studio photo (size unknown, probably L: its head tube lands within ~15 mm of the L chart's).
+  - Method: bolt centres picked on zoomed, gridded crops. BB at origin; scale from the chart
+    chainstay (445 mm, 1.082 px/mm); rotated so the photo's head tube front edge (65.05°) matches
+    the chart head angle (64.1°). Accuracy a few mm; the head tube edge angle is good to ~1°.
+  - Result: rear axle moved from (-445, 15.1) to (-443.8, 32.8); other pivots moved 5–16 mm,
+    mostly from the rotation. Shock eye-to-eye is now 204 mm (a 205 mm metric shock).
+  - Open: shock **stroke** is still 55 mm. Standard 205 mm shocks are 57.5–65 mm stroke; the photo
+    can't show it. Owner to confirm.
+  - Open: in chart orientation the rear axle is 32.8 mm above the BB, but the chart's (29er) BB
+    drop is 23.8 mm. A ~1° error in the head tube edge, or the photo frame being set up for
+    mixed wheels, would explain it.
+  - The Python `bike.py` Tyee is now out of date; it should load the JSON (see Decisions).
+  - Overlay scripts (one-off, matplotlib) are in the session scratchpad; move them to the
+    kinematics repo if they're worth keeping.
+- Placeholders to confirm: 32T chainring, 10–52 cassette drawn on the 24T cog, 2.5" tyres,
+  170 mm cranks, 760 mm saddle height, 200 mm rotors, derailleur pulley positions. Chainring and cog
+  sizes move into `geometry` at K3 when AS needs them.
+- Where should the bike JSON live long-term so Python can load it (this repo, the kinematics repo,
+  or a copy in each)? Currently this repo.
 
 ## Decisions log
 
@@ -237,3 +314,19 @@ Append one line per decision: date, decision, reason.
   because the repo is private. It will need to become `.mdx` at W2 to embed the widget.
 - 2026-12-17: Deploy workflow uses withastro/action@v6 (Node 24). v3 defaulted to Node 20, which
   Astro 7 rejects. Pages source switched to GitHub Actions via `gh api`. Site is live.
+- 2026-12-17: Bike graphics are parametric (drawn from chart geometry and a few appearance
+  numbers), not hand-drawn or traced art. Adding a bike means filling in data, which AI can do
+  from a geometry chart and photo; parts attach to rigid bodies so they will animate for free.
+- 2026-12-17: Bike JSON files become the source of truth; Python will load them later.
+- 2026-12-17: BB at (0, 0) for every bike.
+- 2026-12-17: Added the Svelte and MDX integrations. `kinematics.md` is now `.mdx` and embeds
+  `<BikeView>`. BikeView renders at build time with no client JS until animation is added.
+  Added `prettier-plugin-svelte`.
+- 2026-12-17: Bike colours are `--bike-*` CSS variables in `global.css`, with dark overrides.
+- 2026-12-17: Frame `tube` shapes have flat ends (round ends bulged at joints), with a round boss
+  added automatically at any end that is a linkage pivot. Fork stanchions and lowers sit on the
+  steering axis, with the offset in the dropout.
+- 2026-12-17: Tyee points re-measured from the Propain photo (owner: "go off the photo"). Seat
+  tube is kinked, so the dropper now follows `appearance.rider.seatpost_axis` (two points on the
+  upper seat tube) with `seatpost_exposed` (110 mm, dropped for looks) instead of a saddle height
+  along the chart seat angle.

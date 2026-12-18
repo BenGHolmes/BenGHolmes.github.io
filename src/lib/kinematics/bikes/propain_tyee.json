@@ -1,0 +1,92 @@
+{
+  "name": "propain_tyee",
+  "title": "Propain Tyee, size L, mixed wheels",
+  "sources": [
+    "Frame geometry: 2023 Propain Tyee 170 mm, size L, https://geometrics.mtb-news.de/bike/propain-tyee-170-mm-2023.1251",
+    "Linkage points and frame shape points: measured from Propain's Tyee 6 AL frameset studio photo (size unknown, probably L), 2026-12-17. Scale from the chart chainstay (445 mm); rotated so the photo's head tube matches the chart head angle. Accuracy a few mm."
+  ],
+  "points": [
+    { "name": "rear_axle", "x": -443.8, "y": 32.8, "fixed": false },
+    { "name": "low_rock_arm", "x": 24.9, "y": 38.3, "fixed": false },
+    { "name": "shock_top", "x": 33.4, "y": 279.7, "fixed": false },
+    { "name": "shock_bot", "x": 46.4, "y": 76.0, "fixed": false },
+    { "name": "low_rock_frame", "x": 99.4, "y": 47.3, "fixed": true },
+    { "name": "high_rock_frame", "x": 89.5, "y": 294.1, "fixed": true },
+    { "name": "high_rock_arm", "x": 96.6, "y": 216.7, "fixed": false }
+  ],
+  "groups": [
+    { "name": "rear_triangle", "points": ["rear_axle", "low_rock_arm", "high_rock_arm"] },
+    { "name": "low_rocker", "points": ["shock_bot", "low_rock_arm", "low_rock_frame"] },
+    { "name": "high_rocker", "points": ["shock_top", "high_rock_arm", "high_rock_frame"] }
+  ],
+  "shock": { "name": "shock", "points": ["shock_top", "shock_bot"], "stroke": 55 },
+  "geometry": {
+    "reach": 475.4,
+    "stack": 633.4,
+    "head_angle": 64.1,
+    "head_tube_length": 115,
+    "seat_angle_actual": 73.1,
+    "seat_tube_length": 450,
+    "fork": { "axle_to_crown": 581, "offset": 44, "travel": 170 },
+    "wheels": {
+      "front": { "bead_diameter": 622, "tyre_width": 63.5 },
+      "rear": { "bead_diameter": 584, "tyre_width": 63.5 }
+    }
+  },
+  "appearance": {
+    "extra_points": [
+      { "name": "top_tube_front", "x": 486.3, "y": 610.9, "body": "frame" },
+      { "name": "top_tube_bend", "x": 137.6, "y": 379.0, "body": "frame" },
+      { "name": "top_tube_rear", "x": 4.6, "y": 314.8, "body": "frame" },
+      { "name": "down_tube_front", "x": 512.5, "y": 556.9, "body": "frame" },
+      { "name": "down_tube_bend", "x": 206.8, "y": 110.1, "body": "frame" },
+      { "name": "seat_kink", "x": -13.5, "y": 291.4, "body": "frame" },
+      { "name": "seat_collar", "x": -75.9, "y": 429.0, "body": "frame" },
+      { "name": "rocker_mount_a", "x": 82.7, "y": 343.8, "body": "frame" },
+      { "name": "rocker_mount_b", "x": 46.0, "y": 324.7, "body": "frame" }
+    ],
+    "bodies": {
+      "frame": [
+        { "tube": ["head_tube_top", "head_tube_bottom"], "width": 52 },
+        { "tube": ["top_tube_front", "top_tube_bend"], "width": 40 },
+        { "tube": ["top_tube_bend", "top_tube_rear"], "width": 40 },
+        { "plate": ["top_tube_bend"], "radius": 20 },
+        { "tube": ["down_tube_front", "down_tube_bend"], "width": 62 },
+        { "tube": ["down_tube_bend", "bb"], "width": 52 },
+        { "plate": ["down_tube_bend"], "radius": 28 },
+        { "tube": ["bb", "seat_kink"], "width": 32 },
+        { "tube": ["seat_kink", "seat_collar"], "width": 36 },
+        { "plate": ["seat_kink"], "radius": 17 },
+        { "plate": ["seat_kink", "top_tube_rear", "rocker_mount_b"], "radius": 18 },
+        { "plate": ["high_rock_frame", "rocker_mount_a", "rocker_mount_b"], "radius": 18 },
+        { "plate": ["bb", "low_rock_frame"], "radius": 30 }
+      ],
+      "rear_triangle": [
+        { "tube": ["rear_axle", "low_rock_arm"], "width": 30 },
+        { "tube": ["rear_axle", "high_rock_arm"], "width": 34 },
+        { "plate": ["rear_axle"], "radius": 22 }
+      ]
+    },
+    "shock": { "can_end": "shock_top", "can_diameter": 54, "body_diameter": 30, "eye_radius": 13 },
+    "drivetrain": {
+      "chainring_teeth": 32,
+      "cassette_teeth": [10, 12, 14, 16, 18, 21, 24, 28, 32, 36, 42, 52],
+      "gear_teeth": 24,
+      "pulley_teeth": 12,
+      "crank_length": 170,
+      "derailleur": {
+        "mount": [-461, 8],
+        "upper_pulley": [-439, -50],
+        "lower_pulley": [-424, -122]
+      }
+    },
+    "rider": {
+      "seatpost_axis": ["seat_kink", "seat_collar"],
+      "seatpost_exposed": 110,
+      "spacers": 15,
+      "stem_length": 40,
+      "bar_rise": 25
+    },
+    "rotors": { "front": 200, "rear": 200 }
+  }
+}
