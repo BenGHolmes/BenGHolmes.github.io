@@ -258,17 +258,26 @@ repo) and W (web, here) can run in parallel where dependencies allow.
   Committed and pushed on `bike-sim` (6b16e08).
 - [ ] W0c Parts library
 - [ ] K1 Export fixtures
-- [ ] W1 TS solver core
+- [ ] W1 TS solver core. Ported early (2026-12-17, `src/lib/kinematics/solver.ts`) for the frame drag;
+  matches Python's `solve_kinematics_distance` on the Tyee JSON to every printed digit at bottom-out
+  (one-off check, scratch script). Still to do: K1 fixtures and Vitest tests.
 - [ ] W2 Widget v1
 - [ ] K2 Wheel travel and LR
 - [ ] K3 Fork, AS, AR
-- [ ] W3 Frame drag and physics
+- [ ] W3 Frame drag and physics. A first version is live on the page (2026-12-17, owner's request):
+  drag the frame and the shock and fork compress to bottom-out, spring back on release. Placeholder
+  physics (see Decisions); still to do: real spring rates, sag, wheel travel from K2.
 - [ ] W4 AS/AR curves
 - [ ] W5 Edit mode
 - [ ] W6 Optimizer
 - [ ] W7 Write-up
 
-## Next up: getting the model moving (K1, then W1)
+## Next up: fixtures and real physics (K1, then W1 tests, then K2/K3 for W3)
+
+**Update (2026-12-17, later):** the model moves. The Tyee on the kinematics page can be dragged;
+see the W1/W3 status lines. What it doesn't have yet: K1 fixtures and tests, a rider mass and CoM
+(so no sag), and wheel travel/LR from Python (K2). The notes below are from before that session.
+
 
 Notes for the next session, as of 2026-12-17:
 
@@ -314,7 +323,8 @@ Notes for the next session, as of 2026-12-17:
     the chart head angle (64.1°). Accuracy a few mm; the head tube edge angle is good to ~1°.
   - Result: rear axle moved from (-445, 15.1) to (-443.8, 32.8); other pivots moved 5–16 mm,
     mostly from the rotation. Shock eye-to-eye is now 204 mm (a 205 mm metric shock).
-  - Open: shock **stroke** is still 55 mm. Standard 205 mm shocks are 57.5–65 mm stroke; the photo
+  - Resolved: stroke 55 mm confirmed (210 x 55 shock, see the travel note below).
+  - Was open: shock **stroke** is still 55 mm. Standard 205 mm shocks are 57.5–65 mm stroke; the photo
     can't show it. Owner to confirm.
   - Open: in chart orientation the rear axle is 32.8 mm above the BB, but the chart's (29er) BB
     drop is 23.8 mm. A ~1° error in the head tube edge, or the photo frame being set up for
@@ -332,6 +342,15 @@ Notes for the next session, as of 2026-12-17:
   BB (L 450, M 425) say L. But the head tube is ~2% too close to the BB (777 vs L 792, M 770), so
   reach and wheelbase come out ~16 mm short of L. Either the scale (from the BB–rear axle clicks,
   445 mm) is ~2% off, or the frame isn't L. A longer scale reference would settle it.
+- **Tyee travel (web search, 2026-12-17).** 2023 Tyee: 160 mm rear, **210 x 55 mm** shock, 160 or
+  170 mm fork (Vital MTB, Propain, Pinkbike). The file keeps stroke 55 and fork travel 170 (the chart
+  is the 170 mm build). Checks against the trace: the solved rear axle rises 156 mm in frame y over
+  the full stroke (vs 160), with dy/ds 3.12 at top-out to 2.34 at bottom-out (Pinkbike: 3.17 to
+  2.48, average 2.9). But the traced shock eye-to-eye is **204 mm vs 210**: ~3% short, the same
+  direction as the "head tube ~2% too close to the BB" finding above. Strong hint that the trace's
+  scale is ~2–3% small. Owner to decide whether to rescale (the 210 mm eye-to-eye is a good, long
+  scale reference). Not changed yet.
+- Spring rates, rider mass and CoM for the drag physics (owner, at W3/K3).
 - Where should the bike JSON live long-term so Python can load it (this repo, the kinematics repo,
   or a copy in each)? Currently this repo.
 
@@ -412,3 +431,22 @@ Append one line per decision: date, decision, reason.
 - 2026-12-17: A frame drawn from an outline gets an exact head tube (56 mm, `HEAD_TUBE_WIDTH`)
   on the steering axis with square ends, and smooth-outlines.ts trims the frame flush with its
   faces, so the fork crown and stem sit squarely on it.
+- 2026-12-17: Frame drag built ahead of K1/W1 (owner asked to get the bike moving). Solver ported
+  from Python's positions-only solver as-is (`solver.ts`): solves the full stroke once at 0.25 mm
+  shock steps (~7 ms) and interpolates. Never throws; returns ok / singular / not converged /
+  flipped (signed area of each 3-point group).
+- 2026-12-17: Drag physics (`suspension.ts`) is a placeholder toy, not W3: two coordinates (shock
+  and fork travel, as fractions of stroke/travel), equal linear springs per fraction (1.2 Hz, 50%
+  damping), no rider mass (rests at top-out, no sag), hard stops at both ends. The grabbed frame
+  point is pulled to the pointer by a stiff spring, so where you grab sets the front/rear split.
+  Both tyres stay on flat ground; the fork compresses along the steering axis.
+- 2026-12-17: `drawBike(bike, pose?)` draws a solved pose: linkage outlines get a rigid transform
+  from their first two top-out points to the solved ones; shock, wheels and fork lowers are rebuilt
+  each frame; the shock can keeps its top-out length. The ground is at y = 0 in ground space and the
+  view box is fixed at top-out. `BikeView` is now hydrated (`client:load`).
+- 2026-12-17: Riding on page load (owner): smooth value-noise ground, 0-20 mm (`terrain.ts`), scrolls
+  right to left at 2 m/s. The frame stays where the drag puts it (owner: no rocking); each wheel follows
+  the ground kinematically (the shock/fork travel that lifts that axle onto the ground under it, frame
+  held still, tyre seen as a circle). Pause/Ride button; starts paused for reduced-motion visitors;
+  animates only while on screen. A full rigid-body version (pick-up and drop, bigger rocks, frame
+  pitching) was tried and dropped at the owner's request.

@@ -10,7 +10,7 @@ tags: [Python, TypeScript, numerical methods]
 import BikeView from "../../components/suspension/BikeView.svelte";
 import tyee from "../../lib/kinematics/bikes/propain_tyee.json";
 
-<BikeView bike={tyee} />
+<BikeView client:load bike={tyee} />
 
 Full-suspension mountain bikes use linkages to control how the rear wheel moves as the suspension
 compresses. Small changes to pivot locations change how the bike pedals, brakes and feels at

@@ -1,10 +1,11 @@
 // Turns a bike definition into SVG paths. Pure functions, no DOM.
 //
-// Everything is built in frame space (mm, y up). The returned `transform` flips y for SVG and
-// pitches the frame so both tyres sit on the ground, which matters for mixed wheel sizes.
+// Everything is built in frame space (mm, y up). The returned `transform` pitches and lifts the frame
+// so both tyres sit on the ground (y = 0 in ground space), which matters for mixed wheel sizes, then
+// flips y for SVG.
 //
-// Currently draws top-out only. To animate later, pass solved point positions instead of the
-// top-out ones, and move each cosmetic point with the rigid body that carries it.
+// Draws top-out by default. Pass a `Pose` (solved linkage points and fork travel) to draw the bike
+// compressed: each linkage group's outline moves rigidly with its solved pivots.
 
 import type { BikeDefinition, Shape } from "./bike";
 
@@ -17,12 +18,29 @@ export interface Vec {
 export interface Part {
   d: string;
   cls: string;
+  /** SVG transform in frame space, for a linkage group that has moved rigidly from top-out. */
+  transform?: string;
+  /** Part of the frame (or something bolted to it): grabbing it drags the bike. */
+  grab?: boolean;
 }
 
 export interface BikeDrawing {
   viewBox: string;
+  /** Left and right edges of the view box, in ground space (mm). */
+  viewX: [number, number];
+  /** Frame space to SVG: pitch and lift onto the ground, then flip y. */
   transform: string;
   parts: Part[];
+  /** The ground line, in SVG coordinates (outside `transform`). */
+  ground: string;
+}
+
+/** A compressed state: solved linkage point positions (frame space) and fork travel (mm). */
+export interface Pose {
+  points: Map<string, Vec>;
+  forkTravel: number;
+  /** Where the frame is: BB height above the ground line and pitch (rad). Default: both tyres on flat ground. */
+  placement?: { y: number; pitch: number };
 }
 
 const DEG = Math.PI / 180;
@@ -169,10 +187,11 @@ export function landmarks(bike: BikeDefinition): Map<string, Vec> {
   return pts;
 }
 
-const tyreRadius = (w: { bead_diameter: number; tyre_width: number }) => w.bead_diameter / 2 + w.tyre_width;
+export const tyreRadius = (w: { bead_diameter: number; tyre_width: number }) =>
+  w.bead_diameter / 2 + w.tyre_width;
 
 /** Frame pitch (radians, anticlockwise = nose up) that puts both tyres on flat ground. */
-function groundPitch(bike: BikeDefinition, pts: Map<string, Vec>): number {
+export function groundPitch(bike: BikeDefinition, pts: Map<string, Vec>): number {
   const g = bike.geometry;
   const span = sub(pts.get("front_axle")!, pts.get("rear_axle")!);
   return (
@@ -206,42 +225,55 @@ export function groundGeometry(bike: BikeDefinition) {
   };
 }
 
-export function drawBike(bike: BikeDefinition): BikeDrawing {
+/**
+ * Rigid transform (as an SVG matrix) taking a group from its top-out points to its solved points,
+ * fitted to the group's first two points. Returns undefined if it hasn't moved.
+ */
+function groupTransform(names: string[], top: Map<string, Vec>, live: Map<string, Vec>): string | undefined {
+  const [p0, p1] = names.map((n) => top.get(n)!);
+  const [q0, q1] = names.map((n) => live.get(n)!);
+  const angle = Math.atan2(q1.y - q0.y, q1.x - q0.x) - Math.atan2(p1.y - p0.y, p1.x - p0.x);
+  const t = sub(q0, rotate(p0, angle));
+  if (Math.abs(angle) < 1e-9 && Math.abs(t.x) < 1e-6 && Math.abs(t.y) < 1e-6) return undefined;
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  return `matrix(${+c.toFixed(6)} ${+s.toFixed(6)} ${+(-s).toFixed(6)} ${+c.toFixed(6)} ${fmt(t.x)} ${fmt(t.y)})`;
+}
+
+export function drawBike(bike: BikeDefinition, pose?: Pose): BikeDrawing {
   const g = bike.geometry;
   const look = bike.appearance;
-  const pts = landmarks(bike);
-  const at = (name: string) => pts.get(name)!;
-  const parts: Part[] = [];
-  const push = (cls: string, d: string) => parts.push({ cls, d });
-
+  const topPts = landmarks(bike);
   const { down, forward } = steeringAxis(bike);
   const up = scale(down, -1);
+
+  // Live positions: solved linkage points, and the front axle pushed up the steering axis.
+  const pts = new Map(topPts);
+  if (pose) {
+    for (const [name, p] of pose.points) pts.set(name, p);
+    pts.set("front_axle", add(topPts.get("front_axle")!, scale(up, pose.forkTravel)));
+  }
+  const at = (name: string) => pts.get(name)!;
+  const parts: Part[] = [];
+  const push = (cls: string, d: string, extra: Partial<Part> = {}) => parts.push({ cls, d, ...extra });
+
   const rearAxle = at("rear_axle");
   const frontAxle = at("front_axle");
   const rearR = tyreRadius(g.wheels.rear);
   const frontR = tyreRadius(g.wheels.front);
 
   // Pitch the frame so both tyres touch flat ground.
-  const pitch = groundPitch(bike, pts);
-  const groundY = rotate(rearAxle, pitch).y - rearR;
+  const pitch = pose?.placement?.pitch ?? groundPitch(bike, pts);
+  const groundY = pose?.placement ? -pose.placement.y : rotate(rearAxle, pitch).y - rearR;
 
   /** Draw shapes as one silhouette: all outlines first, then all fills on top. */
-  const body = (cls: string, paths: string[]) => {
-    paths.forEach((d) => push(`${cls} outline`, d));
-    paths.forEach((d) => push(`${cls} fill`, d));
+  const body = (cls: string, paths: string[], extra: Partial<Part> = {}) => {
+    paths.forEach((d) => push(`${cls} outline`, d, extra));
+    paths.forEach((d) => push(`${cls} fill`, d, extra));
   };
   // Frame tubes have flat ends; an end on a pivot gets a round boss, since pivots are round.
   const pivots = new Set(bike.points.map((p) => p.name));
-  const shapePaths = (s: Shape): string[] => {
-    if ("plate" in s) return [platePath(s.plate.map(at), s.radius)];
-    const [a, b] = s.tube;
-    const bosses = s.tube.filter((p) => pivots.has(p)).map((p) => circlePath(at(p), s.width / 2));
-    return [barPath(at(a), at(b), s.width), ...bosses];
-  };
 
-  // Ground (level in ground coordinates, so rotated back into frame space) and wheels.
-  const groundEnds = [rearAxle.x - rearR - 150, frontAxle.x + frontR + 150];
-  push("ground", `M${groundEnds.map((x) => pt(rotate(vec(x, groundY), -pitch))).join("L")}`);
+  // Wheels.
   for (const [axle, wheel, rotor] of [
     [rearAxle, g.wheels.rear, look.rotors.rear],
     [frontAxle, g.wheels.front, look.rotors.front],
@@ -254,13 +286,15 @@ export function drawBike(bike: BikeDefinition): BikeDrawing {
 
   // Fork: crown, stanchions and lowers all on the steering axis; the offset is in the dropout,
   // which juts forward from the bottom of the lowers to the axle.
+  // Compressing slides the lowers up over the stanchions, which stay put.
   const crownTop = at("head_tube_bottom");
   const crownBottom = add(crownTop, scale(down, 30));
-  const legBottom = add(crownTop, scale(down, g.fork.axle_to_crown));
+  const legBottomTop = add(crownTop, scale(down, g.fork.axle_to_crown));
+  const legBottom = add(legBottomTop, scale(up, pose?.forkTravel ?? 0));
   const lowersTop = add(legBottom, scale(up, 330));
   body("fork", [
     barPath(crownTop, crownBottom, 64),
-    barPath(crownBottom, lowersTop, 36),
+    barPath(crownBottom, add(legBottomTop, scale(up, 330)), 36),
     platePath([lowersTop, legBottom], 23),
     platePath([legBottom, frontAxle], 20),
   ]);
@@ -270,30 +304,48 @@ export function drawBike(bike: BikeDefinition): BikeDrawing {
   const [postBase, collar] = look.rider.seatpost_axis.map(at);
   const postDir = scale(sub(collar, postBase), 1 / length(sub(collar, postBase)));
   const clamp = add(collar, scale(postDir, look.rider.seatpost_exposed));
-  body("part", [
-    tubePath(collar, clamp, 31.6),
-    barPath(add(collar, scale(postDir, -10)), add(collar, scale(postDir, 22)), 40),
-    platePath([add(clamp, vec(-125, 30)), add(clamp, vec(140, 24)), add(clamp, vec(0, 16))], 11),
-  ]);
+  body(
+    "part",
+    [
+      tubePath(collar, clamp, 31.6),
+      barPath(add(collar, scale(postDir, -10)), add(collar, scale(postDir, 22)), 40),
+      platePath([add(clamp, vec(-125, 30)), add(clamp, vec(140, 24)), add(clamp, vec(0, 16))], 11),
+    ],
+    { grab: true },
+  );
 
   // Cockpit: spacers and steerer, stem perpendicular to the steerer, then the bar rising to the grip.
   const stemAt = add(at("head_tube_top"), scale(up, 10 + look.rider.spacers + 20));
   const barClamp = add(stemAt, scale(forward, look.rider.stem_length));
   const grip = add(barClamp, vec(-35, look.rider.bar_rise));
-  body("part", [
-    tubePath(at("head_tube_top"), add(at("head_tube_top"), scale(up, 10 + look.rider.spacers + 40)), 36),
-    tubePath(stemAt, barClamp, 38),
-    tubePath(barClamp, grip, 24),
-    circlePath(barClamp, 19),
-  ]);
+  body(
+    "part",
+    [
+      tubePath(at("head_tube_top"), add(at("head_tube_top"), scale(up, 10 + look.rider.spacers + 40)), 36),
+      tubePath(stemAt, barClamp, 38),
+      tubePath(barClamp, grip, 24),
+      circlePath(barClamp, 19),
+    ],
+    { grab: true },
+  );
 
   // Frame and every linkage group: the traced outline if there is one, else the shapes, else a
   // rounded plate around the group's points. The shock is always drawn from parameters below.
+  // Shapes are built at top-out; a moved group gets a rigid transform instead.
+  const atTop = (name: string) => topPts.get(name)!;
+  const topShapePaths = (s: Shape): string[] => {
+    if ("plate" in s) return [platePath(s.plate.map(atTop), s.radius)];
+    const [a, b] = s.tube;
+    const bosses = s.tube.filter((p) => pivots.has(p)).map((p) => circlePath(atTop(p), s.width / 2));
+    return [barPath(atTop(a), atTop(b), s.width), ...bosses];
+  };
   const shapesFor = (name: string, points: string[]): string[] => {
     const traced = look.outlines?.[name];
     if (typeof traced === "string") return [traced];
     if (traced) return [smoothLoopsPath(traced)];
-    return look.bodies?.[name]?.flatMap(shapePaths) ?? (points.length ? [platePath(points.map(at), 16)] : []);
+    return (
+      look.bodies?.[name]?.flatMap(topShapePaths) ?? (points.length ? [platePath(points.map(atTop), 16)] : [])
+    );
   };
   // A frame drawn from an outline gets an exact head tube on the steering axis, square at both ends,
   // so the fork crown and stem sit flush on it (smooth-outlines.ts trims the outline to match).
@@ -302,7 +354,7 @@ export function drawBike(bike: BikeDefinition): BikeDrawing {
     const { top, bottom } = steeringAxis(bike);
     frameShapes.push(barPath(top, bottom, HEAD_TUBE_WIDTH));
   }
-  body("frame", frameShapes);
+  body("frame", frameShapes, { grab: true });
 
   // Shock: damper body between the eyes, air can from the can end.
   const [s0, s1] = bike.shock.points.map(at);
@@ -310,7 +362,9 @@ export function drawBike(bike: BikeDefinition): BikeDrawing {
   const otherEnd = canEnd === s0 ? s1 : s0;
   const shockLen = length(sub(otherEnd, canEnd));
   const shockDir = scale(sub(otherEnd, canEnd), 1 / shockLen);
-  const canLength = shockLen - bike.shock.stroke - 2 * look.shock.eye_radius;
+  // The can keeps its top-out length; compressing slides the shaft into it.
+  const [t0, t1] = bike.shock.points.map(atTop);
+  const canLength = length(sub(t1, t0)) - bike.shock.stroke - 2 * look.shock.eye_radius;
   body("shock", [
     tubePath(canEnd, otherEnd, look.shock.body_diameter),
     tubePath(
@@ -322,17 +376,25 @@ export function drawBike(bike: BikeDefinition): BikeDrawing {
     circlePath(s1, look.shock.eye_radius),
   ]);
 
-  for (const group of bike.groups) body("link", shapesFor(group.name, group.points));
+  for (const group of bike.groups) {
+    const transform = pose ? groupTransform(group.points, topPts, pts) : undefined;
+    body("link", shapesFor(group.name, group.points), transform ? { transform } : {});
+  }
 
   // Pivots last, so they sit on top. Fixed (frame) pivots are drawn filled.
-  for (const p of bike.points) push(p.fixed ? "pivot fixed" : "pivot", circlePath(vec(p.x, p.y), 7));
+  for (const p of bike.points) push(p.fixed ? "pivot fixed" : "pivot", circlePath(at(p.name), 7));
   push("pivot fixed", circlePath(at("bb"), 10));
 
-  // View box: everything in ground coordinates, then flipped for SVG's y-down axis.
-  const ground = (p: Vec) => rotate(p, pitch);
+  // View box: from the top-out pose in ground coordinates, so it doesn't change as the bike moves.
+  // Ground space has the ground at y = 0; SVG flips y.
+  const topPitch = groundPitch(bike, topPts);
+  const topRear = topPts.get("rear_axle")!;
+  const topFront = topPts.get("front_axle")!;
+  const lift = rotate(topRear, topPitch).y - rearR;
+  const ground = (p: Vec) => sub(rotate(p, topPitch), vec(0, lift));
   const extents = [
-    ground(add(rearAxle, vec(-rearR, 0))),
-    ground(add(frontAxle, vec(frontR, 0))),
+    ground(add(topRear, vec(-rearR, 0))),
+    ground(add(topFront, vec(frontR, 0))),
     ground(add(clamp, vec(0, 60))),
     ground(add(grip, vec(0, 30))),
   ];
@@ -340,11 +402,13 @@ export function drawBike(bike: BikeDefinition): BikeDrawing {
   const minX = Math.min(...extents.map((p) => p.x)) - margin;
   const maxX = Math.max(...extents.map((p) => p.x)) + margin;
   const maxY = Math.max(...extents.map((p) => p.y)) + margin;
-  const minY = groundY - margin / 2;
+  const minY = -margin / 2;
 
   return {
     viewBox: `${fmt(minX)} ${fmt(-maxY)} ${fmt(maxX - minX)} ${fmt(maxY - minY)}`,
-    transform: `scale(1,-1) rotate(${fmt(pitch / DEG)})`,
+    viewX: [minX, maxX],
+    transform: `scale(1,-1) translate(0 ${fmt(-groundY)}) rotate(${fmt(pitch / DEG)})`,
     parts,
+    ground: `M${fmt(minX + margin - 120)} 0L${fmt(maxX - margin + 120)} 0`,
   };
 }
