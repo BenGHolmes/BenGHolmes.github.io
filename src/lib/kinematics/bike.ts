@@ -47,8 +47,14 @@ export type Shape = { tube: [string, string]; width: number } | { plate: string[
 export interface Appearance {
   /** Cosmetic points, each carried by one rigid body ("frame" or a group name). */
   extra_points: { name: string; x: number; y: number; body: string }[];
-  /** Shapes per body. A group left out is drawn as a rounded plate around its points. */
-  bodies: Record<string, Shape[]>;
+  /**
+   * Traced outlines per body ("frame" or a group name), from the bike lab (/dev/bike-lab/): SVG
+   * path data in frame space (mm, y up), drawn with fill-rule evenodd so holes show. A body with an
+   * outline is drawn from it and its `bodies` shapes are ignored.
+   */
+  outlines?: Record<string, string>;
+  /** Shapes per body, for bodies without an outline. A group with neither is drawn as a rounded plate around its points. */
+  bodies?: Record<string, Shape[]>;
   shock: { can_end: string; can_diameter: number; body_diameter: number; eye_radius: number };
   drivetrain: {
     chainring_teeth: number;
@@ -119,7 +125,10 @@ export function checkBike(bike: BikeDefinition): BikeDefinition {
   for (const p of bike.appearance.extra_points) {
     if (!bodies.has(p.body)) fail(`extra point "${p.name}" is on unknown body "${p.body}"`);
   }
-  for (const [body, shapes] of Object.entries(bike.appearance.bodies)) {
+  for (const body of Object.keys(bike.appearance.outlines ?? {})) {
+    if (!bodies.has(body)) fail(`appearance.outlines has unknown body "${body}"`);
+  }
+  for (const [body, shapes] of Object.entries(bike.appearance.bodies ?? {})) {
     if (!bodies.has(body)) fail(`appearance.bodies has unknown body "${body}"`);
     for (const shape of shapes) {
       const pts = "tube" in shape ? shape.tube : shape.plate;

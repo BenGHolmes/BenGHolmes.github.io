@@ -242,10 +242,14 @@ export function drawBike(bike: BikeDefinition): BikeDrawing {
     circlePath(barClamp, 19),
   ]);
 
-  // Frame and every linkage group.
-  body("frame", (look.bodies.frame ?? []).flatMap(shapePaths));
-  const shapesFor = (name: string, points: string[]) =>
-    look.bodies[name]?.flatMap(shapePaths) ?? [platePath(points.map(at), 16)];
+  // Frame and every linkage group: the traced outline if there is one, else the shapes, else a
+  // rounded plate around the group's points. The shock is always drawn from parameters below.
+  const shapesFor = (name: string, points: string[]): string[] => {
+    const traced = look.outlines?.[name];
+    if (traced) return [traced];
+    return look.bodies?.[name]?.flatMap(shapePaths) ?? (points.length ? [platePath(points.map(at), 16)] : []);
+  };
+  body("frame", shapesFor("frame", []));
 
   // Shock: damper body between the eyes, air can from the can end.
   const [s0, s1] = bike.shock.points.map(at);

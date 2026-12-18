@@ -1,0 +1,34 @@
+---
+// Dev-only tools, served by `npm run dev` at /dev/<tool>/ and left out of the built site.
+// getStaticPaths decides which pages exist: in a production build it returns nothing, so no page is
+// generated and nothing here is deployed.
+import "../../styles/global.css";
+import BikeLab from "../../components/lab/BikeLab.svelte";
+
+export function getStaticPaths() {
+  return import.meta.env.DEV ? [{ params: { tool: "bike-lab" } }] : [];
+}
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bike lab (dev)</title>
+    <script is:inline>
+      const saved = localStorage.getItem("theme");
+      const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    </script>
+    <style is:global>
+      body {
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- client:only: this tool needs the browser (canvas, files), so it isn't rendered at build time. -->
+    <BikeLab client:only="svelte" />
+  </body>
+</html>

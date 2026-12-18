@@ -99,10 +99,18 @@ rendered by `src/components/suspension/BikeView.svelte`. Shapes can use the deri
 `head_tube_top`, `head_tube_bottom`, `seat_tube_top` and `front_axle`. The frame is pitched so both
 tyres touch the ground (matters for mixed wheels).
 
-**Adding a bike (planned workflow):** the owner supplies the geometry chart and a side-on photo.
-Claude fills in `geometry` from the chart and estimates pivots from the photo. A dev-only "bike
-lab" page (not built yet) overlays the drawing on the photo so pivots can be dragged into place
-and exported. Photos stay local and are never committed.
+**Adding a bike:** the owner supplies the geometry chart and a side-on photo. Claude fills in
+`geometry` from the chart. The owner traces the frame and links in the bike lab
+(`npm run dev`, then http://localhost:4321/dev/bike-lab/), clicks the pivots (and seatpost-axis
+markers), calibrates to mm (origin at the BB, scale from the chart chainstay) and exports JSON;
+its `points`, `groups`, `shock` and `appearance.extra_points`/`outlines` go into the bike file.
+Photos stay local and are never committed.
+
+**Update (W0b):** `appearance.outlines` holds traced SVG paths per body (frame or group, mm, y up,
+fill-rule evenodd). A body with an outline is drawn from it; `bodies` shapes remain as a fallback
+for bikes without a tracing. The shock, fork, cockpit, seatpost, wheels and drivetrain stay
+parametric: the fork and cockpit hang off the chart's head tube (reach, stack, head angle), the
+seatpost off `rider.seatpost_axis` (two frame marker points).
 
 ## Key technical decisions (from design discussion, 2026-12-17)
 
@@ -172,13 +180,14 @@ repo) and W (web, here) can run in parallel where dependencies allow.
 
 ### W0b: Bike lab v1 (depends on W0)
 
-- Dev-only page (not linked from the site, not deployed): load a bike JSON and a local side-on
-  photo, align the photo by clicking the BB and rear axle, then drag linkage points and frame
-  shape points over it, with the drawing updating live. Export the edited JSON.
+- Dev-only page at `/dev/bike-lab/` (`src/pages/dev/[tool].astro`, left out of production builds).
+  Load a photo; trace each member with a smart brush that snaps to colour edges; outlines are traced
+  from the paint and smoothed; click pivots per member (clicks near an existing point share it);
+  calibrate to mm; export JSON. Undo, zoom/pan, autosave to the browser's IndexedDB.
+- Code: `src/lib/lab/trace.ts` (smart brush, boundary tracing, smoothing; pure TS),
+  `project.ts` (model and export), `store.ts` (IndexedDB), `src/components/lab/BikeLab.svelte`.
 - Photos stay local and are never committed.
-- The drag code is reused for W5 Edit mode.
-- **Done when:** the Tyee's points and frame shapes can be corrected against the Propain photo and
-  saved back to `propain_tyee.json`.
+- **Done when:** the Tyee is traced from the Propain photo and drawn from the tracing on the site.
 
 ### W0c: Parts library (depends on W0; proposed 2026-12-17, not yet started)
 
@@ -244,7 +253,8 @@ repo) and W (web, here) can run in parallel where dependencies allow.
 - [x] M0 Site skeleton and deploy (live 2026-12-17)
 - [x] W0 Bike graphics at top-out (Tyee only, 2026-12-17; not yet committed). Joint and fork
   fixes done; Tyee linkage checked against a photo (see Open questions).
-- [ ] W0b Bike lab v1
+- [x] W0b Bike lab v1 (2026-12-17; first draft, not yet committed). Tyee traced by the owner and
+  now drawn from the tracing.
 - [ ] W0c Parts library
 - [ ] K1 Export fixtures
 - [ ] W1 TS solver core
@@ -267,7 +277,12 @@ repo) and W (web, here) can run in parallel where dependencies allow.
   mixed-wheel chart was found online (Propain's site blocks automated fetches). Mixed wheels are
   modelled by fitting a 27.5" rear wheel and pitching the frame. Owner to confirm or supply the
   official mixed chart. Check: the derived wheelbase (1264 mm) matches the chart exactly.
-- **Tyee re-measured from a photo (2026-12-17, resolved).** The old points (from another agent and
+- **Tyee re-traced in the bike lab (2026-12-17).** Rear axle now (-443.1, 40.8): 17 mm above the
+  29er chart's BB drop (23.8 mm), up from 9 mm before. Owner's calibration rotation unknown; the
+  traced head tube front edge sits ~31 mm ahead of the chart's head tube axis at y = 580 and 600 mm
+  (about the tube radius), so the rotation looks right. The chart stack is ~18 mm above the top of
+  the traced (pink) head tube, presumably the headset cup. Python `bike.py` uses the old names.
+- **Tyee re-measured from a photo (2026-12-17, superseded by the lab trace above).** The old points (from another agent and
   an online tool) were rough; the owner asked for the photo to be used instead. All linkage points
   and the frame shape points in `propain_tyee.json` now come from Propain's Tyee 6 AL frameset
   studio photo (size unknown, probably L: its head tube lands within ~15 mm of the L chart's).
@@ -330,3 +345,15 @@ Append one line per decision: date, decision, reason.
   tube is kinked, so the dropper now follows `appearance.rider.seatpost_axis` (two points on the
   upper seat tube) with `seatpost_exposed` (110 mm, dropped for looks) instead of a saddle height
   along the chart seat angle.
+- 2026-12-17: Bike lab redesigned from "drag points over a photo" to tracing (owner's request):
+  smart brush (flood fill inside the brush, by colour similarity to colours under the stroke
+  centre), mask boundary traced, Gaussian-smoothed and written as Catmull-Rom Béziers.
+- 2026-12-17: Frame and links are now drawn from traced outlines (`appearance.outlines`), replacing
+  the parametric tube shapes for the Tyee. The shock stays parametric (owner: it'll get a better
+  model), so the lab doesn't need a shock outline.
+- 2026-12-17: Lab points can be pivots or markers (cosmetic, exported to `extra_points`). The lab's
+  calibration origin (the BB) is never exported as a point.
+- 2026-12-17: Tyee points now come from the owner's lab trace, with new names: `horst_pivot` (was
+  `low_rock_arm`), `main_pivot` (was `low_rock_frame`), `seatstay_pivot` (was `high_rock_arm`).
+  Groups renamed from the lab's link_1..3 to rear_triangle, high_rocker, low_rocker. Derailleur
+  moved with the rear axle. Seatpost axis fitted to the traced seat tube's rear edge (75.3°).

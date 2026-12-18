@@ -44,6 +44,7 @@
   path {
     stroke-linejoin: round;
     stroke-linecap: round;
+    fill-rule: evenodd; /* so holes in traced outlines (the front triangle) show */
   }
 
   .ground {
