@@ -25,8 +25,9 @@ export interface BikeDrawing {
   parts: Part[];
 }
 
-const CHAIN_PITCH = 12.7;
 const DEG = Math.PI / 180;
+/** Outside diameter of the head tube, drawn as a square-ended cylinder on the steering axis. */
+export const HEAD_TUBE_WIDTH = 56;
 
 const vec = (x: number, y: number): Vec => ({ x, y });
 const add = (a: Vec, b: Vec): Vec => vec(a.x + b.x, a.y + b.y);
@@ -39,9 +40,6 @@ const rotate = (a: Vec, angle: number): Vec =>
 const right = (a: Vec): Vec => vec(a.y, -a.x);
 const fmt = (n: number) => +n.toFixed(2);
 const pt = (p: Vec) => `${fmt(p.x)} ${fmt(p.y)}`;
-
-/** Pitch radius of a sprocket for a standard 1/2" chain. */
-export const sprocketRadius = (teeth: number) => CHAIN_PITCH / (2 * Math.sin(Math.PI / teeth));
 
 // ---------- Shapes ----------
 
@@ -83,6 +81,42 @@ export function platePath(points: Vec[], r: number): string {
   return d + "Z";
 }
 
+/**
+ * A smooth closed curve through every point of a loop: a centripetal Catmull-Rom spline, as cubic
+ * Bézier segments [start, control 1, control 2, end]. The centripetal form doesn't overshoot or loop
+ * where points are unevenly spaced, so a handful of points gives a clean shape.
+ */
+export function smoothLoopSegments(loop: Vec[]): [Vec, Vec, Vec, Vec][] {
+  const n = loop.length;
+  const knot = (a: Vec, b: Vec) => Math.max(Math.sqrt(length(sub(b, a))), 1e-6);
+  return loop.map((p1, i) => {
+    const p0 = loop[(i - 1 + n) % n],
+      p2 = loop[(i + 1) % n],
+      p3 = loop[(i + 2) % n];
+    const [t01, t12, t23] = [knot(p0, p1), knot(p1, p2), knot(p2, p3)];
+    // Tangents at p1 and p2, scaled to the p1-p2 segment.
+    const m1 = add(
+      sub(p2, p1),
+      scale(sub(scale(sub(p1, p0), 1 / t01), scale(sub(p2, p0), 1 / (t01 + t12))), t12),
+    );
+    const m2 = add(
+      sub(p2, p1),
+      scale(sub(scale(sub(p3, p2), 1 / t23), scale(sub(p3, p1), 1 / (t12 + t23))), t12),
+    );
+    return [p1, add(p1, scale(m1, 1 / 3)), sub(p2, scale(m2, 1 / 3)), p2];
+  });
+}
+
+/** SVG path for smooth closed loops of control points (see smoothLoopSegments). */
+export function smoothLoopsPath(loops: [number, number][][]): string {
+  return loops
+    .map((loop) => {
+      const segs = smoothLoopSegments(loop.map(([x, y]) => vec(x, y)));
+      return `M${pt(segs[0][0])}${segs.map(([, c1, c2, p]) => `C${pt(c1)} ${pt(c2)} ${pt(p)}`).join("")}Z`;
+    })
+    .join("");
+}
+
 /** Tube with round ends. */
 const tubePath = (a: Vec, b: Vec, width: number) => platePath([a, b], width / 2);
 
@@ -96,46 +130,27 @@ export function barPath(a: Vec, b: Vec, width: number): string {
   return `M${pt(add(a, n))}L${pt(add(b, n))}L${pt(sub(b, n))}L${pt(sub(a, n))}Z`;
 }
 
-/** A circle the chain wraps around, clockwise or counter-clockwise (y up). */
-interface Sprocket {
-  c: Vec;
-  r: number;
-  ccw: boolean;
-}
+// ---------- Bike ----------
 
 /**
- * Closed belt around sprockets, in order. Each straight run is the common tangent between two
- * neighbours; with signed radius rho (+r clockwise), the run direction t solves
- * c2 - c1 = L t + (rho2 - rho1) right(t).
+ * The head tube: its top and bottom centres, the unit vector down the steering axis, and the unit
+ * vector perpendicular to it pointing forward. From the traced head tube when there is one,
+ * otherwise from the chart's reach, stack, head angle and head tube length.
  */
-export function beltPath(sprockets: Sprocket[]): string {
-  const n = sprockets.length;
-  const rho = (s: Sprocket) => (s.ccw ? -s.r : s.r);
-  const leave: Vec[] = [];
-  const arrive: Vec[] = [];
-  sprockets.forEach((a, i) => {
-    const b = sprockets[(i + 1) % n];
-    const d = sub(b.c, a.c);
-    const delta = rho(b) - rho(a);
-    const dd = d.x * d.x + d.y * d.y;
-    const L = Math.sqrt(Math.max(dd - delta * delta, 0));
-    const t = scale(sub(scale(d, L), scale(right(d), delta)), 1 / dd);
-    leave[i] = sub(a.c, scale(right(t), rho(a)));
-    arrive[(i + 1) % n] = sub(b.c, scale(right(t), rho(b)));
-  });
-  let path = `M${pt(leave[0])}`;
-  for (let k = 1; k <= n; k++) {
-    const i = k % n;
-    const s = sprockets[i];
-    const a0 = Math.atan2(arrive[i].y - s.c.y, arrive[i].x - s.c.x);
-    const a1 = Math.atan2(leave[i].y - s.c.y, leave[i].x - s.c.x);
-    const sweep = (((s.ccw ? a1 - a0 : a0 - a1) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    path += `L${pt(arrive[i])}A${fmt(s.r)} ${fmt(s.r)} 0 ${sweep > Math.PI ? 1 : 0} ${s.ccw ? 1 : 0} ${pt(leave[i])}`;
+export function steeringAxis(bike: BikeDefinition): { top: Vec; bottom: Vec; down: Vec; forward: Vec } {
+  const g = bike.geometry;
+  let top: Vec, bottom: Vec, down: Vec;
+  if (g.head_tube) {
+    top = vec(...g.head_tube.top);
+    bottom = vec(...g.head_tube.bottom);
+    down = scale(sub(bottom, top), 1 / length(sub(bottom, top)));
+  } else {
+    down = vec(Math.cos(g.head_angle * DEG), -Math.sin(g.head_angle * DEG));
+    top = vec(g.reach, g.stack);
+    bottom = add(top, scale(down, g.head_tube_length));
   }
-  return path + "Z";
+  return { top, bottom, down, forward: vec(-down.y, down.x) };
 }
-
-// ---------- Bike ----------
 
 /** Every named point in frame space: linkage points, cosmetic points and chart-derived landmarks. */
 export function landmarks(bike: BikeDefinition): Map<string, Vec> {
@@ -143,10 +158,7 @@ export function landmarks(bike: BikeDefinition): Map<string, Vec> {
   const pts = new Map<string, Vec>();
   for (const p of [...bike.points, ...bike.appearance.extra_points]) pts.set(p.name, vec(p.x, p.y));
 
-  const down = vec(Math.cos(g.head_angle * DEG), -Math.sin(g.head_angle * DEG)); // along the steering axis
-  const forward = vec(-down.y, down.x); // perpendicular to the steering axis
-  const htTop = vec(g.reach, g.stack);
-  const htBottom = add(htTop, scale(down, g.head_tube_length));
+  const { top: htTop, bottom: htBottom, down, forward } = steeringAxis(bike);
   const seatDir = vec(-Math.cos(g.seat_angle_actual * DEG), Math.sin(g.seat_angle_actual * DEG));
 
   pts.set("bb", vec(0, 0));
@@ -159,6 +171,41 @@ export function landmarks(bike: BikeDefinition): Map<string, Vec> {
 
 const tyreRadius = (w: { bead_diameter: number; tyre_width: number }) => w.bead_diameter / 2 + w.tyre_width;
 
+/** Frame pitch (radians, anticlockwise = nose up) that puts both tyres on flat ground. */
+function groundPitch(bike: BikeDefinition, pts: Map<string, Vec>): number {
+  const g = bike.geometry;
+  const span = sub(pts.get("front_axle")!, pts.get("rear_axle")!);
+  return (
+    Math.asin((tyreRadius(g.wheels.front) - tyreRadius(g.wheels.rear)) / length(span)) -
+    Math.atan2(span.y, span.x)
+  );
+}
+
+/**
+ * The bike's geometry with both tyres on flat ground, at top-out, as a geometry chart would list it
+ * (mm and degrees). Use it to check a traced bike against the manufacturer's chart.
+ */
+export function groundGeometry(bike: BikeDefinition) {
+  const pts = landmarks(bike);
+  const pitch = groundPitch(bike, pts);
+  const ground = (name: string) => rotate(pts.get(name)!, pitch);
+  const [rear, front, htTop] = [ground("rear_axle"), ground("front_axle"), ground("head_tube_top")];
+  const { down } = steeringAxis(bike);
+  const axis = rotate(scale(down, -1), pitch); // up the steering axis
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  return {
+    pitch: r1(pitch / DEG),
+    head_angle: r1(Math.atan2(axis.y, -axis.x) / DEG),
+    reach: r1(htTop.x),
+    stack: r1(htTop.y),
+    wheelbase: r1(front.x - rear.x),
+    chainstay_horizontal: r1(-rear.x),
+    bb_height: r1(tyreRadius(bike.geometry.wheels.rear) - rear.y),
+    bb_drop_rear: r1(rear.y),
+    bb_drop_front: r1(front.y),
+  };
+}
+
 export function drawBike(bike: BikeDefinition): BikeDrawing {
   const g = bike.geometry;
   const look = bike.appearance;
@@ -167,17 +214,15 @@ export function drawBike(bike: BikeDefinition): BikeDrawing {
   const parts: Part[] = [];
   const push = (cls: string, d: string) => parts.push({ cls, d });
 
-  const down = vec(Math.cos(g.head_angle * DEG), -Math.sin(g.head_angle * DEG));
+  const { down, forward } = steeringAxis(bike);
   const up = scale(down, -1);
-  const forward = vec(-down.y, down.x);
   const rearAxle = at("rear_axle");
   const frontAxle = at("front_axle");
   const rearR = tyreRadius(g.wheels.rear);
   const frontR = tyreRadius(g.wheels.front);
 
   // Pitch the frame so both tyres touch flat ground.
-  const span = sub(frontAxle, rearAxle);
-  const pitch = Math.asin((frontR - rearR) / length(span)) - Math.atan2(span.y, span.x);
+  const pitch = groundPitch(bike, pts);
   const groundY = rotate(rearAxle, pitch).y - rearR;
 
   /** Draw shapes as one silhouette: all outlines first, then all fills on top. */
@@ -246,10 +291,18 @@ export function drawBike(bike: BikeDefinition): BikeDrawing {
   // rounded plate around the group's points. The shock is always drawn from parameters below.
   const shapesFor = (name: string, points: string[]): string[] => {
     const traced = look.outlines?.[name];
-    if (traced) return [traced];
+    if (typeof traced === "string") return [traced];
+    if (traced) return [smoothLoopsPath(traced)];
     return look.bodies?.[name]?.flatMap(shapePaths) ?? (points.length ? [platePath(points.map(at), 16)] : []);
   };
-  body("frame", shapesFor("frame", []));
+  // A frame drawn from an outline gets an exact head tube on the steering axis, square at both ends,
+  // so the fork crown and stem sit flush on it (smooth-outlines.ts trims the outline to match).
+  const frameShapes = shapesFor("frame", []);
+  if (look.outlines?.frame) {
+    const { top, bottom } = steeringAxis(bike);
+    frameShapes.push(barPath(top, bottom, HEAD_TUBE_WIDTH));
+  }
+  body("frame", frameShapes);
 
   // Shock: damper body between the eyes, air can from the can end.
   const [s0, s1] = bike.shock.points.map(at);
@@ -270,41 +323,6 @@ export function drawBike(bike: BikeDefinition): BikeDrawing {
   ]);
 
   for (const group of bike.groups) body("link", shapesFor(group.name, group.points));
-
-  // Drivetrain: cassette, chain, derailleur, chainring and crank.
-  const dt = look.drivetrain;
-  const [mount, upper, lower] = [
-    dt.derailleur.mount,
-    dt.derailleur.upper_pulley,
-    dt.derailleur.lower_pulley,
-  ].map(([x, y]) => vec(x, y));
-  const pulleyR = sprocketRadius(dt.pulley_teeth);
-  const ringR = sprocketRadius(dt.chainring_teeth);
-  for (const teeth of dt.cassette_teeth) push("cassette", circlePath(rearAxle, sprocketRadius(teeth)));
-  const chain = beltPath([
-    { c: at("bb"), r: ringR, ccw: true },
-    { c: rearAxle, r: sprocketRadius(dt.gear_teeth), ccw: true },
-    { c: upper, r: pulleyR, ccw: false },
-    { c: lower, r: pulleyR + 4, ccw: true },
-  ]);
-  push("chain", chain);
-  push("chain-links", chain);
-  body("derailleur", [
-    tubePath(rearAxle, mount, 22),
-    tubePath(mount, upper, 26),
-    platePath([upper, lower], pulleyR + 10),
-  ]);
-  push("pulley", circlePath(upper, pulleyR));
-  push("pulley", circlePath(lower, pulleyR + 4));
-
-  const crankEnd = vec(dt.crank_length, 0);
-  body("crank", [
-    circlePath(at("bb"), ringR + 6),
-    tubePath(scale(crankEnd, -1), crankEnd, 30),
-    tubePath(add(crankEnd, vec(-45, 0)), add(crankEnd, vec(45, 0)), 18),
-    tubePath(sub(vec(-45, 0), crankEnd), sub(vec(45, 0), crankEnd), 18),
-  ]);
-  push("chainring-teeth", circlePath(at("bb"), ringR));
 
   // Pivots last, so they sit on top. Fixed (frame) pivots are drawn filled.
   for (const p of bike.points) push(p.fixed ? "pivot fixed" : "pivot", circlePath(vec(p.x, p.y), 7));

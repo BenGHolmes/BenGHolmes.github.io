@@ -20,7 +20,6 @@
   --bike-accent: #1a4fa3;
   --bike-shock: #3b3f47;
   --bike-shock-line: #1e2025;
-  --bike-chain: #4a505c;
 }
 
 :root[data-theme="dark"] {
@@ -40,7 +39,6 @@
   --bike-accent: #7fb0ff;
   --bike-shock: #15171b;
   --bike-shock-line: #7d8491;
-  --bike-chain: #a9afba;
 }
 
 * {

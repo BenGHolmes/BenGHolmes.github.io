@@ -38,10 +38,13 @@ export function prepareImage(rgba: Uint8ClampedArray, width: number, height: num
         for (let dx = -1; dx <= 1; dx++) {
           const xx = x + dx;
           if (xx < 0 || xx >= width) continue;
+          // Weight colour by opacity: fully transparent pixels can hold any colour (this photo's
+          // background is leftover grey and white), which must not look like an edge.
           const j = (yy * width + xx) * 4;
-          r += rgba[j];
-          g += rgba[j + 1];
-          b += rgba[j + 2];
+          const a = rgba[j + 3] / 255;
+          r += rgba[j] * a;
+          g += rgba[j + 1] * a;
+          b += rgba[j + 2] * a;
           count++;
         }
       }
@@ -488,4 +491,159 @@ export function decodeMask(runs: Uint32Array, length: number): Uint8Array {
     v ^= 1;
   }
   return mask;
+}
+
+// ---------- Snapping an axis to a tube's edges ----------
+
+/** Colour and alpha at a fractional pixel position (bilinear). */
+function sampleAt(img: PreparedImage, x: number, y: number): [number, number, number, number] {
+  const x0 = Math.max(0, Math.min(img.width - 2, Math.floor(x)));
+  const y0 = Math.max(0, Math.min(img.height - 2, Math.floor(y)));
+  const fx = Math.max(0, Math.min(1, x - x0)),
+    fy = Math.max(0, Math.min(1, y - y0));
+  const out: [number, number, number, number] = [0, 0, 0, 0];
+  for (const [dx, dy, w] of [
+    [0, 0, (1 - fx) * (1 - fy)],
+    [1, 0, fx * (1 - fy)],
+    [0, 1, (1 - fx) * fy],
+    [1, 1, fx * fy],
+  ]) {
+    const i = (y0 + dy) * img.width + x0 + dx;
+    out[0] += img.rgb[i * 3] * w;
+    out[1] += img.rgb[i * 3 + 1] * w;
+    out[2] += img.rgb[i * 3 + 2] * w;
+    out[3] += img.alpha[i] * w;
+  }
+  return out;
+}
+
+/** Straight line through points by total least squares: centroid, unit direction, RMS distance. */
+function fitLine(pts: Pt[]): { c: Pt; d: Pt; rms: number; residuals: number[] } {
+  const c = {
+    x: pts.reduce((s, p) => s + p.x, 0) / pts.length,
+    y: pts.reduce((s, p) => s + p.y, 0) / pts.length,
+  };
+  let sxx = 0,
+    sxy = 0,
+    syy = 0;
+  for (const p of pts) {
+    sxx += (p.x - c.x) ** 2;
+    sxy += (p.x - c.x) * (p.y - c.y);
+    syy += (p.y - c.y) ** 2;
+  }
+  const angle = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  const d = { x: Math.cos(angle), y: Math.sin(angle) };
+  const residuals = pts.map((p) => Math.abs((p.x - c.x) * d.y - (p.y - c.y) * d.x));
+  const rms = Math.sqrt(residuals.reduce((s, r) => s + r * r, 0) / pts.length);
+  return { c, d, rms, residuals };
+}
+
+export interface EdgeFit {
+  side: "left" | "right";
+  /** Where the edge was found on each scan line (image px). */
+  points: Pt[];
+  /** The fitted edge, as a segment for drawing. */
+  a: Pt;
+  b: Pt;
+  rms: number;
+  used: boolean;
+}
+
+export interface AxisFit {
+  top: Pt;
+  bottom: Pt;
+  edges: EdgeFit[];
+  /** How far the axis turned, degrees. */
+  turned: number;
+}
+
+/**
+ * Snap a roughly clicked tube axis (e.g. the head tube's top and bottom centres) to the tube's
+ * straight edges. Scan lines across the axis find each edge (the outermost strong colour change, so
+ * decals and welds inside the tube are skipped); a straight line is fitted to each edge, and edges
+ * that aren't straight (hidden by a junction, say) are ignored. The axis keeps its midpoint and
+ * takes the fitted edges' direction, which is far more precise than two clicks on a short tube.
+ * Returns null if no clean edge is found.
+ */
+export function fitAxisToEdges(img: PreparedImage, top: Pt, bottom: Pt): AxisFit | null {
+  const len = Math.hypot(bottom.x - top.x, bottom.y - top.y);
+  if (len < 10) return null;
+  const u = { x: (bottom.x - top.x) / len, y: (bottom.y - top.y) / len };
+  const n = { x: -u.y, y: u.x };
+  const stations = Math.max(12, Math.round((len * 0.7) / 3));
+  const reach = len * 0.6;
+  const edges: EdgeFit[] = [];
+
+  for (const [side, s] of [
+    ["right", 1],
+    ["left", -1],
+  ] as const) {
+    let pts: Pt[] = [];
+    for (let k = 0; k < stations; k++) {
+      const t = (0.15 + (0.7 * k) / (stations - 1)) * len;
+      const c = { x: top.x + u.x * t, y: top.y + u.y * t };
+      const at = (d: number) => sampleAt(img, c.x + n.x * s * d, c.y + n.y * s * d);
+      const step = 0.5;
+      const grads: number[] = [];
+      for (let d = 2; d <= reach; d += step) {
+        const p = at(d - 1),
+          q = at(d + 1);
+        grads.push(Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2], p[3] - q[3]));
+      }
+      const max = Math.max(...grads);
+      if (max < 30) continue;
+      // Outermost strong change: the tube's silhouette, not a decal inside it.
+      let i = grads.length - 1;
+      while (i > 0 && grads[i] < max * 0.5) i--;
+      while (i < grads.length - 1 && grads[i + 1] > grads[i]) i++; // climb to the local peak
+      while (i > 0 && grads[i - 1] > grads[i]) i--;
+      let offset = 0; // parabolic sub-sample refinement
+      if (i > 0 && i < grads.length - 1) {
+        const [a, b, c2] = [grads[i - 1], grads[i], grads[i + 1]];
+        const den = a - 2 * b + c2;
+        if (den < 0) offset = (0.5 * (a - c2)) / den;
+      }
+      const d = 2 + (i + offset) * step;
+      pts.push({ x: c.x + n.x * s * d, y: c.y + n.y * s * d });
+    }
+    if (pts.length < 4) continue;
+    let fit = fitLine(pts);
+    const keep = pts.filter((_, j) => fit.residuals[j] <= Math.max(1.5, 2.5 * fit.rms));
+    if (keep.length >= 4 && keep.length < pts.length) {
+      pts = keep;
+      fit = fitLine(pts);
+    }
+    if (fit.d.x * u.x + fit.d.y * u.y < 0) fit.d = { x: -fit.d.x, y: -fit.d.y };
+    // Ends of the fitted segment, at the first and last station.
+    const along = pts.map((p) => (p.x - fit.c.x) * fit.d.x + (p.y - fit.c.y) * fit.d.y);
+    const [t0, t1] = [Math.min(...along), Math.max(...along)];
+    edges.push({
+      side,
+      points: pts,
+      a: { x: fit.c.x + fit.d.x * t0, y: fit.c.y + fit.d.y * t0 },
+      b: { x: fit.c.x + fit.d.x * t1, y: fit.c.y + fit.d.y * t1 },
+      rms: fit.rms,
+      used: pts.length >= stations * 0.6 && fit.rms < 1.5,
+    });
+  }
+
+  const used = edges.filter((e) => e.used);
+  if (!used.length) return null;
+  // Average direction of the clean edges; adding the segments weights each by its length.
+  let dx = 0,
+    dy = 0;
+  for (const e of used) {
+    dx += e.b.x - e.a.x;
+    dy += e.b.y - e.a.y;
+  }
+  const dl = Math.hypot(dx, dy);
+  const d = { x: dx / dl, y: dy / dl };
+  // Keep the midpoint and each click's position along the axis.
+  const m = { x: (top.x + bottom.x) / 2, y: (top.y + bottom.y) / 2 };
+  const proj = (p: Pt) => {
+    const t = (p.x - m.x) * d.x + (p.y - m.y) * d.y;
+    return { x: m.x + d.x * t, y: m.y + d.y * t };
+  };
+  const turned = (Math.atan2(u.x * d.y - u.y * d.x, u.x * d.x + u.y * d.y) * 180) / Math.PI;
+  return { top: proj(top), bottom: proj(bottom), edges, turned };
 }

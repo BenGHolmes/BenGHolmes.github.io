@@ -104,6 +104,7 @@ tyres touch the ground (matters for mixed wheels).
 (`npm run dev`, then http://localhost:4321/dev/bike-lab/), clicks the pivots (and seatpost-axis
 markers), calibrates to mm (origin at the BB, scale from the chart chainstay) and exports JSON;
 its `points`, `groups`, `shock` and `appearance.extra_points`/`outlines` go into the bike file.
+Then `node scripts/smooth-outlines.ts <bike.json>` turns the traced outlines into clean ones.
 Photos stay local and are never committed.
 
 **Update (W0b):** `appearance.outlines` holds traced SVG paths per body (frame or group, mm, y up,
@@ -299,9 +300,16 @@ repo) and W (web, here) can run in parallel where dependencies allow.
   - The Python `bike.py` Tyee is now out of date; it should load the JSON (see Decisions).
   - Overlay scripts (one-off, matplotlib) are in the session scratchpad; move them to the
     kinematics repo if they're worth keeping.
-- Placeholders to confirm: 32T chainring, 10–52 cassette drawn on the 24T cog, 2.5" tyres,
-  170 mm cranks, 760 mm saddle height, 200 mm rotors, derailleur pulley positions. Chainring and cog
-  sizes move into `geometry` at K3 when AS needs them.
+- Placeholders to confirm: 2.5" tyres, 200 mm rotors, seatpost exposure. Chainring and cog sizes
+  (no longer in the bike file) come back as `geometry` inputs at K3 when AS needs them.
+- **Tyee size or scale (2026-12-17).** Traced head tube in (owner's clicks, axis snapped to the
+  front edge at 66.6° in the photo). Levelled (586 fork, 29/27.5): HA 63.0°, reach 447, stack 635,
+  wheelbase 1248, BB height 343. Checks against the mtb-news chart: HA matches what L would give
+  (64.1 − ~0.9 mixed − ~0.2 fork); the BB/rear-axle/head-tube triangle matches L to 0.3° (the
+  photo is simply ~2° tilted); head tube length 113 (L 115, M 105) and seat collar ~443 from the
+  BB (L 450, M 425) say L. But the head tube is ~2% too close to the BB (777 vs L 792, M 770), so
+  reach and wheelbase come out ~16 mm short of L. Either the scale (from the BB–rear axle clicks,
+  445 mm) is ~2% off, or the frame isn't L. A longer scale reference would settle it.
 - Where should the bike JSON live long-term so Python can load it (this repo, the kinematics repo,
   or a copy in each)? Currently this repo.
 
@@ -357,3 +365,28 @@ Append one line per decision: date, decision, reason.
   `low_rock_arm`), `main_pivot` (was `low_rock_frame`), `seatstay_pivot` (was `high_rock_arm`).
   Groups renamed from the lab's link_1..3 to rear_triangle, high_rocker, low_rocker. Derailleur
   moved with the rear axle. Seatpost axis fitted to the traced seat tube's rear edge (75.3°).
+- 2026-12-17: Fork axle-to-crown 586 mm (owner, from Propain).
+- 2026-12-17: The fork hangs off the traced head tube (owner: orientation of the photo shouldn't
+  matter once levelled). Optional `geometry.head_tube` {top, bottom} from lab markers named
+  `head_tube_top`/`head_tube_bottom` overrides reach/stack/head angle for placing the fork; those
+  chart numbers become a check, via `groundGeometry()` in drawing.ts (levelled head angle, reach,
+  stack, BB height, wheelbase...). Reason: mixing traced rear-end points with a chart-placed head
+  tube put the two ~2° apart (levelled HA 62.4°, reach 456 mm with the chart head tube).
+- 2026-12-17: Lab "Snap to edges" for the head tube: scan lines across the clicked axis find the
+  tube's outermost strong colour change each side, straight lines are fitted (outliers dropped,
+  non-straight edges ignored) and the axis takes their direction. ±4 px click errors give ±0.3°
+  instead of ±3°. `prepareImage` now weights colour by alpha (this photo's transparent pixels hold
+  grey/white junk that looked like edges).
+- 2026-12-17: Drivetrain dropped from the drawing and the bike format (cassette, chain, derailleur,
+  cranks, chainring). Owner: the site is for showing the physics and optimizer, so it just has to
+  work; looks are secondary. The drawing is now frame, links, shock, fork, cockpit, seatpost,
+  wheels and both rotors.
+- 2026-12-17: Outlines can be control points (closed loops of [x, y]) drawn as a centripetal
+  Catmull-Rom spline (`smoothLoopsPath` in drawing.ts), as well as raw SVG paths.
+  `scripts/smooth-outlines.ts` makes them from a tracing: rasterise at 0.5 mm with a boss disc
+  around each pivot (13 mm frame/rear triangle, 11 mm rockers), trace, Gaussian-smooth (10 / 3 mm),
+  keep points to 2.5 / 1 mm tolerance, and check every pivot is ≥ 6 mm inside the drawn curve.
+  Owner: the traced Tyee was wavy; it only needs to look roughly like a Tyee and match the pivots.
+- 2026-12-17: A frame drawn from an outline gets an exact head tube (56 mm, `HEAD_TUBE_WIDTH`)
+  on the steering axis with square ends, and smooth-outlines.ts trims the frame flush with its
+  faces, so the fork crown and stem sit squarely on it.

@@ -124,14 +124,29 @@ export function buildExport(
     }
   }
 
-  // The origin (the BB) is (0, 0) in every bike and a derived point, so it isn't listed.
-  const listed = points.filter((p) => p.id !== cal.origin && pointName.get(p.id) !== "bb");
+  // The origin (the BB) is (0, 0) in every bike and a derived point, so it isn't listed. The head
+  // tube points go to geometry.head_tube, whether or not they're ticked as pivots.
+  const HEAD_TUBE = ["head_tube_top", "head_tube_bottom"];
+  const listed = points.filter(
+    (p) => p.id !== cal.origin && pointName.get(p.id) !== "bb" && !HEAD_TUBE.includes(pointName.get(p.id)!),
+  );
   const pivots = listed.filter(isPivot);
   const markers = listed.filter((p) => !isPivot(p));
   const xy = (p: LabPoint) => {
     const q = map(p);
     return { x: round(q.x), y: round(q.y) };
   };
+
+  const headTube = HEAD_TUBE.map((n) => points.find((p) => pointName.get(p.id) === n));
+  let headTubeOut: { top: [number, number]; bottom: [number, number] } | undefined;
+  if (headTube[0] && headTube[1]) {
+    const [t, b] = headTube.map((p) => xy(p!));
+    headTubeOut = { top: [t.x, t.y], bottom: [b.x, b.y] };
+  } else {
+    warnings.push(
+      'No "head_tube_top" and "head_tube_bottom" markers: the fork will be placed from the chart instead of the photo.',
+    );
+  }
 
   const bikePoints = pivots.map((p) => ({
     name: pointName.get(p.id)!,
@@ -179,10 +194,11 @@ export function buildExport(
     json: {
       source_photo: photoName,
       units: toMm ? "mm" : "px",
-      note: "Exported from the bike lab. Copy points, groups and shock into the bike JSON, and appearance.extra_points and appearance.outlines into its appearance. Outlines are SVG path data in the same coordinates (y up), drawn with fill-rule evenodd.",
+      note: "Exported from the bike lab. Copy points, groups and shock into the bike JSON, geometry.head_tube into its geometry, and appearance.extra_points and appearance.outlines into its appearance. Outlines are SVG path data in the same coordinates (y up), drawn with fill-rule evenodd.",
       points: bikePoints,
       groups,
       shock,
+      geometry: { head_tube: headTubeOut },
       appearance: { extra_points: extraPoints, outlines: outlineOut },
     },
   };

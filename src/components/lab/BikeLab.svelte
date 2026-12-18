@@ -47,6 +47,8 @@
     "link_arm",
     "seat_axis_low",
     "seat_collar",
+    "head_tube_top",
+    "head_tube_bottom",
   ];
   const TOOL_HINTS: Record<Tool, string> = {
     smart:
@@ -54,7 +56,7 @@
     brush: "Brush: paints everything under it, for hidden parts and fixes. Right-drag erases.",
     erase: "Eraser: removes paint from the active member.",
     point:
-      "Points: click to add a point to the active member. Click near an existing point to share it (a pivot on two members). Drag to move. Right-click removes it from the active member. Shift-click forces a new point. Untick a point's pivot box to make it a marker: a cosmetic point such as the seatpost axis (two markers on the seat tube centreline, the upper one at the collar).",
+      "Points: click to add a point to the active member. Click near an existing point to share it (a pivot on two members). Drag to move. Right-click removes it from the active member. Shift-click forces a new point. Untick a point's pivot box to make it a marker: a cosmetic point such as the seatpost axis (two markers on the seat tube centreline, the upper one at the collar). The fork hangs off two markers named head_tube_top and head_tube_bottom: the centres of the top of the head tube (where the steerer leaves it) and the bottom (where the fork crown sits). Then press Snap to edges: it fits the axis angle to the tube's straight edges, which is far more precise than the two clicks.",
   };
 
   // ---------- State ----------
@@ -105,6 +107,68 @@
   );
   const toMm = $derived(pxToMm(points, calibration));
   const memberById = $derived(new Map(members.map((m) => [m.id, m])));
+
+  // ---------- Head tube axis ----------
+
+  const pointNamed = (name: string) =>
+    points.find(
+      (p) =>
+        p.name
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "_") === name,
+    );
+  const headTube = $derived.by(() => {
+    const top = pointNamed("head_tube_top"),
+      bottom = pointNamed("head_tube_bottom");
+    return top && bottom ? { top, bottom } : null;
+  });
+  /** Angle of the head tube axis from the photo's horizontal, degrees (before any calibration rotation). */
+  const headTubeAngle = $derived(
+    headTube
+      ? (Math.atan2(headTube.bottom.y - headTube.top.y, Math.abs(headTube.bottom.x - headTube.top.x)) * 180) /
+          Math.PI
+      : null,
+  );
+  /** The last edge fit, drawn on the photo until either head tube point moves. */
+  let axisFit = $state.raw<T.AxisFit | null>(null);
+  let axisMessage = $state("");
+
+  function snapHeadTube() {
+    if (!headTube || !prepared) return;
+    const fit = T.fitAxisToEdges(prepared, headTube.top, headTube.bottom);
+    if (!fit) {
+      axisFit = null;
+      axisMessage = "No clean straight edge found. Check the two points are on the head tube's axis.";
+      return;
+    }
+    pushUndo({ kind: "points", before: $state.snapshot(points) });
+    headTube.top.x = fit.top.x;
+    headTube.top.y = fit.top.y;
+    headTube.bottom.x = fit.bottom.x;
+    headTube.bottom.y = fit.bottom.y;
+    axisFit = fit;
+    const used = fit.edges.filter((e) => e.used);
+    axisMessage =
+      `Turned ${fit.turned.toFixed(2)}° to match ${used.length === 2 ? "both edges" : "one edge"} ` +
+      `(${used.map((e) => `${e.points.length} scan lines, ${e.rms.toFixed(2)} px RMS`).join("; ")}).` +
+      (fit.edges.length > used.length ? " The other edge isn't straight (a junction?) and was ignored." : "");
+    scheduleSave();
+  }
+
+  // Forget the drawn fit once the user moves either point.
+  $effect(() => {
+    if (!headTube || !axisFit) return;
+    const { top, bottom } = headTube;
+    const f = untrack(() => axisFit)!;
+    if (
+      Math.hypot(top.x - f.top.x, top.y - f.top.y) > 0.01 ||
+      Math.hypot(bottom.x - f.bottom.x, bottom.y - f.bottom.y) > 0.01
+    ) {
+      axisFit = null;
+      axisMessage = "";
+    }
+  });
 
   const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -655,6 +719,15 @@
 
       <section>
         <h2>Points</h2>
+        {#if headTube}
+          <div class="axis">
+            Head tube axis {headTubeAngle?.toFixed(2)}° in the photo
+            <button onclick={snapHeadTube} title="Fit the axis to the head tube's straight edges">
+              Snap to edges
+            </button>
+            {#if axisMessage}<p class="hint">{axisMessage}</p>{/if}
+          </div>
+        {/if}
         {#if !points.length}<p class="muted">None yet. Use the Points tool (P).</p>{/if}
         <ul class="points">
           {#each points as p (p.id)}
@@ -836,6 +909,33 @@
                 {p.name}
               </text>
             </g>
+          {/each}
+        {/if}
+        {#if headTube && showPoints}
+          {@const { top, bottom } = headTube}
+          <line
+            class="axis-line"
+            x1={top.x + (top.x - bottom.x) * 0.5}
+            y1={top.y + (top.y - bottom.y) * 0.5}
+            x2={bottom.x + (bottom.x - top.x) * 0.5}
+            y2={bottom.y + (bottom.y - top.y) * 0.5}
+            vector-effect="non-scaling-stroke"
+          />
+        {/if}
+        {#if axisFit && showPoints}
+          {#each axisFit.edges as e}
+            <line
+              class="edge-line"
+              class:unused={!e.used}
+              x1={e.a.x}
+              y1={e.a.y}
+              x2={e.b.x}
+              y2={e.b.y}
+              vector-effect="non-scaling-stroke"
+            />
+            {#each e.points as p}
+              <circle class="edge-dot" class:unused={!e.used} cx={p.x} cy={p.y} r={1.5 / view.s} />
+            {/each}
           {/each}
         {/if}
         {#if cursor && tool !== "point" && !spaceDown}
@@ -1107,6 +1207,35 @@
 
   svg .dim {
     opacity: 0.45;
+  }
+
+  .axis {
+    font-size: 13px;
+    margin-bottom: 0.5rem;
+  }
+
+  .axis-line {
+    stroke: #1a4fa3;
+    stroke-width: 1;
+    stroke-dasharray: 6 4;
+  }
+
+  .edge-line {
+    stroke: #2e9e3e;
+    stroke-width: 1.5;
+  }
+
+  .edge-dot {
+    fill: #2e9e3e;
+  }
+
+  .edge-line.unused {
+    stroke: #d33;
+    stroke-dasharray: 3 3;
+  }
+
+  .edge-dot.unused {
+    fill: #d33;
   }
 
   .brush {

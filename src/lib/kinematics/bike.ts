@@ -38,6 +38,13 @@ export interface FrameGeometry {
   seat_tube_length: number;
   fork: { axle_to_crown: number; offset: number; travel: number };
   wheels: { front: Wheel; rear: Wheel };
+  /**
+   * Traced steering axis, from the bike lab: the centres of the top of the head tube (where the
+   * steerer leaves it) and the bottom (where the fork crown sits). When given, the fork, front wheel
+   * and cockpit hang off this axis, and reach, stack, head_angle and head_tube_length above are only
+   * used as a check. Without it, the head tube is placed from those chart numbers.
+   */
+  head_tube?: { top: [number, number]; bottom: [number, number] };
 }
 
 /** A shape drawn on a rigid body: a tube between two points, or a rounded plate around several. */
@@ -48,27 +55,16 @@ export interface Appearance {
   /** Cosmetic points, each carried by one rigid body ("frame" or a group name). */
   extra_points: { name: string; x: number; y: number; body: string }[];
   /**
-   * Traced outlines per body ("frame" or a group name), from the bike lab (/dev/bike-lab/): SVG
-   * path data in frame space (mm, y up), drawn with fill-rule evenodd so holes show. A body with an
-   * outline is drawn from it and its `bodies` shapes are ignored.
+   * Outlines per body ("frame" or a group name), in frame space (mm, y up), drawn with fill-rule
+   * evenodd so holes show. Either closed loops of control points that a smooth curve passes through
+   * (made from a bike lab tracing by scripts/smooth-outlines.ts), or raw SVG path data as the bike
+   * lab (/dev/bike-lab/) exports it. A body with an outline is drawn from it and its `bodies`
+   * shapes are ignored.
    */
-  outlines?: Record<string, string>;
+  outlines?: Record<string, string | [number, number][][]>;
   /** Shapes per body, for bodies without an outline. A group with neither is drawn as a rounded plate around its points. */
   bodies?: Record<string, Shape[]>;
   shock: { can_end: string; can_diameter: number; body_diameter: number; eye_radius: number };
-  drivetrain: {
-    chainring_teeth: number;
-    cassette_teeth: number[];
-    gear_teeth: number; // the cog the chain is drawn on
-    pulley_teeth: number;
-    crank_length: number;
-    /** Frame-space positions at top-out; carried by the body holding rear_axle. */
-    derailleur: {
-      mount: [number, number];
-      upper_pulley: [number, number];
-      lower_pulley: [number, number];
-    };
-  };
   rider: {
     /** Two points on the seat tube's upper section; the post slides out of the second one. */
     seatpost_axis: [string, string];

@@ -60,8 +60,7 @@
   }
 
   .rim,
-  .rotor,
-  .cassette {
+  .rotor {
     fill: none;
     stroke: var(--bike-line-soft);
     stroke-width: 2.5;
@@ -78,8 +77,6 @@
 
   .frame.outline,
   .part.outline,
-  .crank.outline,
-  .derailleur.outline,
   .fork.outline {
     fill: var(--bike-line);
     stroke: var(--bike-line);
@@ -90,8 +87,6 @@
   }
 
   .part.fill,
-  .crank.fill,
-  .derailleur.fill,
   .fork.fill {
     fill: var(--bike-part);
   }
@@ -112,26 +107,6 @@
 
   .shock.fill {
     fill: var(--bike-shock);
-  }
-
-  .chain {
-    fill: none;
-    stroke: var(--bike-chain);
-    stroke-width: 7;
-  }
-
-  .chain-links {
-    fill: none;
-    stroke: var(--bike-part);
-    stroke-width: 2.5;
-    stroke-dasharray: 6.35 6.35;
-  }
-
-  .chainring-teeth,
-  .pulley {
-    fill: none;
-    stroke: var(--bike-chain);
-    stroke-width: 2.5;
   }
 
   .pivot {
